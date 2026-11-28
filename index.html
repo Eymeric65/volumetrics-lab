@@ -122,11 +122,24 @@
 		font: 500 0.82em/1.4 var(--font-mono); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: var(--radius);
 	}
 
+	/* no WebGPU: a banner under the header, and the scenes can't be opened */
 	#nogpu {
-		display: none; margin: 0 0 2rem; padding: 0.9rem 1.1rem; border: 1px solid var(--vermilion); border-radius: var(--radius);
+		display: none; margin: 1.4rem auto 0; padding: 1rem 1.2rem 1rem 1.1rem;
+		border: 1px solid var(--vermilion); border-left-width: 3px; border-radius: var(--radius);
 		background: var(--vermilion-soft); font-size: 0.95rem;
 	}
+	#nogpu b { color: var(--vermilion); }
 	.no-webgpu #nogpu { display: block; }
+	a[aria-disabled] { cursor: not-allowed; }
+	.card[aria-disabled] { opacity: 0.55; }
+	.card[aria-disabled] img { filter: grayscale(0.85); }
+	.card[aria-disabled]:hover, .button[aria-disabled]:hover { transform: none; box-shadow: none; border-color: var(--border); }
+	.card[aria-disabled]:hover img, .shot a[aria-disabled]:hover img { transform: none; }
+	.shot a[aria-disabled] img { filter: grayscale(0.85); opacity: 0.6; }
+	.button.primary[aria-disabled] { background: var(--surface); border-color: var(--border); color: var(--muted); }
+	.needs { display: none; font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--vermilion); padding-top: 0.5rem; }
+	.card[aria-disabled] .needs { display: block; }
+	.card[aria-disabled] .open { display: none; }
 
 	footer { margin-top: 3rem; padding: 2rem 0 3rem; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.9rem; }
 	footer .wrap { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; justify-content: space-between; }
@@ -158,6 +171,8 @@
 	</div>
 </header>
 
+<div class="wrap"><p id="nogpu" role="alert" data-i18n="noGpu"></p></div>
+
 <main class="wrap">
 	<div class="hero">
 		<div>
@@ -165,12 +180,12 @@
 			<h1 data-i18n="title">Trois manières de truquer un <em>volume</em></h1>
 			<p class="lede" data-i18n="lede">De la fumée qu'on peut traverser à coups de balles, une toute petite lune avec son propre ciel, et du brouillard qui s'enfuit devant un bâton. J'ai fait ces trois scènes pour une vidéo sur les effets volumétriques, et elles tournent directement dans votre navigateur. Pas de moteur, pas de librairie, pas de build : juste du JavaScript et des shaders WGSL que vous pouvez ouvrir et lire.</p>
 			<div class="actions">
-				<a class="button primary" href="planet/" data-i18n="goPlanet">Aller sur la petite planète →</a>
+				<a class="button primary" data-scene href="planet/" data-i18n="goPlanet">Aller sur la petite planète →</a>
 				<a class="button" href="https://github.com/Eymeric65/volumetrics-lab" data-i18n="readCode">Lire le code</a>
 			</div>
 		</div>
 		<figure class="shot">
-			<a href="planet/"><img src="assets/planet.webp" width="960" height="540" data-i18n-alt="altPlanet" alt="Une petite lune pastel vue depuis l'orbite, à moitié éclairée, avec une atmosphère bleue et de petits nuages autour"></a>
+			<a data-scene href="planet/"><img src="assets/planet.webp" width="960" height="540" data-i18n-alt="altPlanet" alt="Une petite lune pastel vue depuis l'orbite, à moitié éclairée, avec une atmosphère bleue et de petits nuages autour"></a>
 			<figcaption data-i18n="caption">petite planète · nuages en 320×180×96 froxels</figcaption>
 		</figure>
 	</div>
@@ -178,9 +193,8 @@
 	<section id="scenes">
 		<div class="eyebrow" data-i18n="scenesEyebrow">Les scènes</div>
 		<h2 data-i18n="scenesTitle">Choisissez-en une et cassez-la</h2>
-		<p id="nogpu" data-i18n="noGpu">Votre navigateur n'a pas WebGPU, donc les scènes ne démarreront pas. Essayez un Chrome ou un Edge récent, Safari 26+ ou un Firefox récent (sous Linux, Chrome peut demander <code>chrome://flags</code> → « Unsafe WebGPU Support »).</p>
 		<div class="scenes">
-			<a class="card" href="smoke/">
+			<a class="card" data-scene href="smoke/">
 				<div class="cover"><img src="assets/smoke.webp" width="960" height="540" loading="lazy" data-i18n-alt="altSmoke" alt="Un nuage de fumée blanc et rond dans une salle de test grise, troué par une balle"></div>
 				<div class="body">
 					<div class="eyebrow">01</div>
@@ -188,9 +202,10 @@
 					<p data-i18n="smokeText">Une grille de voxels fixée à la map. La fumée remplit la pièce case par case jusqu'à épuiser son budget de volume, puis elle est ray-marchée. Tirez dedans, lancez une HE, et regardez le trou se refermer.</p>
 					<div class="tags" data-i18n="smokeTags"><span>voxels de 0,1 m</span><span>remplissage</span><span>ray march</span></div>
 					<div class="open" data-i18n="open">Ouvrir la scène →</div>
+					<div class="needs" data-i18n="needs">WebGPU requis</div>
 				</div>
 			</a>
-			<a class="card" href="planet/">
+			<a class="card" data-scene href="planet/">
 				<div class="cover"><img src="assets/planet-sunset.webp" width="960" height="540" loading="lazy" data-i18n-alt="altSunset" alt="De gros nuages doux dans un ciel bleu, le soleil entre eux, vus depuis le sol de la petite planète"></div>
 				<div class="body">
 					<div class="eyebrow">02</div>
@@ -198,9 +213,10 @@
 					<p data-i18n="planetText">L'air et les nuages dans deux grilles qui ont la forme de ce que voit la caméra : une grossière pour le ciel, une fine pour les nuages. Changez leur taille en direct avec <kbd>R</kbd> et <kbd>T</kbd> et regardez ce que ça coûte.</p>
 					<div class="tags" data-i18n="planetTags"><span>froxels</span><span>Hillaire 2020</span><span>nuages Nubis</span></div>
 					<div class="open" data-i18n="open">Ouvrir la scène →</div>
+					<div class="needs" data-i18n="needs">WebGPU requis</div>
 				</div>
 			</a>
-			<a class="card" href="fog/">
+			<a class="card" data-scene href="fog/">
 				<div class="cover"><img src="assets/fog.webp" width="960" height="540" loading="lazy" data-i18n-alt="altFog" alt="Un petit héros en forme de capsule dans un épais brouillard de nuit, entre des pierres levées, le brouillard dégagé autour de lui"></div>
 				<div class="body">
 					<div class="eyebrow">03</div>
@@ -208,6 +224,7 @@
 					<p data-i18n="fogText">Pas de volume du tout ! Seize plans empilés au-dessus du sol, poussés par une mini simulation de fluide 2D qui suit le héros. Foncez dedans et le brouillard contourne les arbres.</p>
 					<div class="tags" data-i18n="fogTags"><span>fluide 2D</span><span>compute</span><span>16 plans</span></div>
 					<div class="open" data-i18n="open">Ouvrir la scène →</div>
+					<div class="needs" data-i18n="needs">WebGPU requis</div>
 				</div>
 			</a>
 		</div>
@@ -239,9 +256,17 @@
 		</nav>
 	</div>
 </footer>
-<script>if (!navigator.gpu) document.documentElement.classList.add('no-webgpu');</script>
 <script type="module">
-	import { translatePage, switcher } from './common/i18n.js';
+	import { translatePage, switcher, webgpuWorks, NO_WEBGPU } from './common/i18n.js';
+	// No adapter: the banner shows and every way into a scene is switched off.
+	webgpuWorks().then((ok) => {
+		if (ok) return;
+		document.documentElement.classList.add('no-webgpu');
+		for (const a of document.querySelectorAll('a[data-scene]')) {
+			a.removeAttribute('href');
+			a.setAttribute('aria-disabled', 'true');
+		}
+	});
 	document.querySelector('#langs').replaceWith(switcher());
 	const tags = (...t) => t.map((x) => `<span>${x}</span>`).join('');
 	translatePage({
@@ -267,11 +292,8 @@
 		},
 		scenesEyebrow: { fr: 'Les scènes', en: 'The scenes', ja: 'シーン' },
 		scenesTitle: { fr: 'Choisissez-en une et cassez-la', en: 'Pick one and break it', ja: '好きなのを選んで、<wbr>壊してみてください' },
-		noGpu: {
-			fr: document.querySelector('#nogpu').innerHTML,
-			en: 'Your browser doesn\'t have WebGPU, so the scenes won\'t start. Try a recent Chrome or Edge, Safari 26+ or a recent Firefox (on Linux, Chrome may need <code>chrome://flags</code> → "Unsafe WebGPU Support").',
-			ja: 'このブラウザには WebGPU がないので、シーンが起動しません。最新の Chrome か Edge、Safari 26 以降、または最新の Firefox を試してください（Linux の Chrome では <code>chrome://flags</code> →「Unsafe WebGPU Support」が必要な場合があります）。',
-		},
+		noGpu: NO_WEBGPU,
+		needs: { fr: 'WebGPU requis', en: 'WebGPU needed', ja: 'WebGPU が必要です' },
 		open: { fr: 'Ouvrir la scène →', en: 'Open the scene →', ja: 'シーンを開く →' },
 		smokeTitle: { fr: 'Fumée CS2', en: 'CS2 smoke', ja: 'CS2 スモーク' },
 		smokeText: {

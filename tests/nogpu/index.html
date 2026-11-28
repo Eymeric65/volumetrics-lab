@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Without WebGPU · volumetrics lab tests</title>
+<link rel="icon" href="data:,">
+<style>body { margin: 0; } iframe { width: 1280px; height: 720px; border: 0; display: block; }</style>
+<!-- Run by `node tests/run.mjs tests/nogpu`, in a Chrome without WebGPU: the home page warns at the
+     top and opens no scene, and a scene opened anyway can still be left. -->
+<iframe id="home" src="../../?lang=fr"></iframe>
+<iframe id="scene" src="../../fog/?lang=en"></iframe>
+<script type="module">
+	const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); return ok; };
+	const until = async (f, ms = 8000) => {
+		for (const end = performance.now() + ms; performance.now() < end; await new Promise((r) => setTimeout(r, 50)))
+			if (f()) return true;
+		return false;
+	};
+	const frame = (id) => document.getElementById(id).contentWindow;
+	// The element a click at the middle of el would reach, in that frame.
+	const clicked = (win, el) => {
+		const r = el.getBoundingClientRect();
+		return win.document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+	};
+	await new Promise((r) => addEventListener('load', r));
+	let fails = 0;
+	const c = (ok, what) => { if (!check(ok, what)) fails++; };
+
+	const home = frame('home'), hd = home.document;
+	c(await until(() => hd.documentElement.classList.contains('no-webgpu')), 'home: WebGPU found missing (navigator.gpu but no adapter)');
+	const banner = hd.querySelector('#nogpu');
+	c(banner.offsetHeight > 0 && banner.textContent.includes('WebGPU ne marche pas'), 'home: the banner shows, in French');
+	const header = hd.querySelector('header').getBoundingClientRect(), b = banner.getBoundingClientRect(), h1 = hd.querySelector('h1').getBoundingClientRect();
+	c(b.top >= header.bottom && b.top - header.bottom < 40 && b.bottom < h1.top, `home: the banner sits right under the header (${Math.round(b.top - header.bottom)} px)`);
+	const ways = [...hd.querySelectorAll('a[data-scene]')];
+	c(ways.length === 5 && ways.every((a) => !a.hasAttribute('href') && a.getAttribute('aria-disabled') === 'true'), `home: the ${ways.length} links into scenes are off`);
+	c(hd.querySelectorAll('a[href*="smoke/"], a[href*="planet/"], a[href*="fog/"]').length === 0, 'home: no scene left to click');
+	c([...hd.querySelectorAll('.card')].every((card) => card.querySelector('.needs').offsetHeight > 0 && card.querySelector('.open').offsetHeight === 0), 'home: every card says WebGPU is needed');
+	c(hd.querySelector('a[href*="github.com"]')?.hasAttribute('href'), 'home: the code link still works');
+
+	const scene = frame('scene'), sd = scene.document;
+	c(await until(() => sd.querySelector('#error')), 'scene: the error shows');
+	const back = sd.querySelector('#back'), button = sd.querySelector('#error .button');
+	c(clicked(scene, back)?.closest('#back') === back, 'scene: a click on the top right back button reaches it');
+	c(button && clicked(scene, button) === button && new URL(button.href).pathname === new URL('../../', location.href).pathname, `scene: the error's "${button?.textContent}" goes to the lab`);
+	c(sd.querySelector('#error').textContent.includes("doesn't work in this browser"), 'scene: the error explains, in English');
+	c(clicked(scene, sd.querySelector('.langs button'))?.tagName === 'BUTTON', 'scene: the language switcher stays clickable');
+
+	console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+	console.log('TEST DONE');
+</script>
