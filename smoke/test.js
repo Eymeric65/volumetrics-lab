@@ -1,0 +1,141 @@
+// Test mode (node tests/run.mjs smoke): the checks of tests/test_smoke_fill.gd and
+// test_smoke_scene.gd, then a smoke thrown in the yard, drawn and read back.
+import { ROOM_MIN, ROOM_MAX, DOOR, PRESETS } from './level.js';
+
+export async function runTests(scene) {
+	const { test, device } = scene.app;
+	const { grid, level, volume, player } = scene;
+	// One frame drawn and finished on the GPU per step (main.js draws nothing while one is in flight).
+	const frames = async (n) => {
+		for (let i = 0; i < n; i++) {
+			await scene.nextFrame();
+			await device.queue.onSubmittedWorkDone();
+		}
+	};
+	const fill = (label, seed, m3) => {
+		const t = performance.now();
+		grid.fillNow(seed, m3);
+		console.log(`${label}: ${grid.filled.length} cells = ${grid.usedM3().toFixed(2)} m3, max arrival ${grid.maxArrival.toFixed(2)} m, sealed ${grid.sealed}, ${(performance.now() - t).toFixed(0)} ms`);
+	};
+	const centers = () => [...grid.filled].map((i) => grid.cellCenter(grid.coords(i)));
+	const outside = ([lo, hi]) => centers().filter((p) => p.some((v, k) => v < lo[k] || v > hi[k])).length;
+	// Size of the smoke's bounding box, in metres.
+	const extent = () => {
+		const cs = [...grid.filled].map((i) => grid.coords(i));
+		return [0, 1, 2].map((k) => (Math.max(...cs.map((c) => c[k])) - Math.min(...cs.map((c) => c[k])) + 1) * grid.cell);
+	};
+	const solidCount = () => grid.solid.reduce((a, b) => a + b, 0);
+	try {
+		console.log(scene.bakeStats);
+		// --- test_smoke_fill.gd
+		const room = [ROOM_MIN, ROOM_MAX];
+		const roomCenter = [-5.5, 0.1, -5.5];
+		fill('sealed room, 27 m3', roomCenter, 27);
+		test.check(grid.filled.length === 27000, 'fills 27000 cells (3x3x3 m / 0.1^3)');
+		test.check(outside(room) === 0, 'no smoke outside the room');
+
+		fill('sealed room, 60 m3', roomCenter, 60);
+		test.check(grid.filled.length === 27000 && grid.sealed, "stops at the room's 27000 cells, sealed");
+
+		level.doorClosed = false;
+		grid.bakeBounds(DOOR, level.solids());
+		fill('open door, 27 m3', roomCenter, 27);
+		test.check(grid.filled.length === 27000, 'spends the whole budget');
+		test.check(outside(room) > 0, 'leaks out through the door');
+		level.doorClosed = true;
+		grid.bakeBounds(DOOR, level.solids());
+		fill('door closed again, 60 m3', roomCenter, 60);
+		test.check(grid.filled.length === 27000 && grid.sealed, 'sealed again');
+
+		const yard = [-3, 0.1, 5.2];
+		fill('yard, 27 m3', yard, 27);
+		const ext = extent();
+		const r = Math.cbrt(27 * 3 / (2 * Math.PI));
+		console.log(`  extent ${ext.map((v) => v.toFixed(2))}, hemisphere radius ${r.toFixed(2)} m`);
+		test.check(Math.abs(ext[0] / 2 - r) < 0.25 && Math.abs(ext[2] / 2 - r) < 0.25, 'about a hemisphere wide');
+		test.check(Math.abs(ext[1] - r) < 0.3, 'about a hemisphere tall');
+		// Round, not a polyhedron: no smoke cell sticks out much past the hemisphere's radius.
+		const far = Math.max(...centers().map((p) => Math.hypot(...p.map((v, k) => v - yard[k]))));
+		console.log(`  farthest cell ${far.toFixed(2)} m = ${(far / r).toFixed(3)} r`);
+		test.check(far / r < 1.06, 'round: farthest cell within 6 % of the radius');
+
+		// 1.5 x 2.5 m section: 20 m3 is ~5.3 m of corridor, it holds 8.
+		fill('corridor, 20 m3', [2, 0.1, -6.25], 20);
+		test.check(outside([[-2, 0, -7], [6, 2.5, -5.5]]) === 0, 'stays in the corridor');
+		test.check(extent()[0] > 4.5, 'runs along it (> 4.5 m)');
+
+		// --- test_smoke_scene.gd: every preset, the worker, a shot, an HE, the door, the voxel views.
+		for (const p of Object.values(PRESETS)) {
+			grid.fillNow(p, scene.volumeM3);
+			console.log(`preset ${p}: ${grid.usedM3().toFixed(2)} m3, fill ${grid.fillMs.toFixed(0)} ms`);
+		}
+		scene.throwAt(PRESETS.Digit1);
+		scene.throwAt(PRESETS.Digit2);  // queued behind the first
+		await frames(1);
+		volume.addHole([-2, 1, 5.2], [-4, 1, 5.2], 0.3, 2);
+		volume.addHole([-3, 0, 5.2], [-3, 0, 5.2], 4.5, 4);
+		const solids = solidCount();
+		scene.toggleDoor();
+		const open = solidCount();
+		scene.toggleDoor();
+		test.check(open < solids && solidCount() === solids, `door: ${solids - open} cells open, the same map once closed`);
+		scene.voxels = 2;
+		scene.refreshVoxels();
+		console.log(`voxel view: ${scene.voxelCount} cubes`);
+		test.check(scene.voxelCount > grid.filled.length, 'voxel view shows the smoke and the map');
+		scene.setVolume(60);  // replaces the queued yard fill: the yard at 60 m3
+		for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
+		console.log(`worker fills done (${scene.readyCount} fills), last: ${scene.stats}, ${grid.usedM3().toFixed(2)} m3`);
+		test.check(!grid.busy() && Math.abs(grid.usedM3() - 60) < 1e-6, 'worker: the last request wins, the yard at 60 m3');
+
+		// --- A smoke in the yard, grown, a bullet shot through its middle.
+		scene.voxels = 0;
+		scene.setVolume(27);
+		for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
+		volume.age = volume.growTime;  // skip the 1.5 s of growth (90 slow frames)
+		player.flying = true;
+		player.pos = [1, 0.2, 9];
+		player.lookAt([-3, 0.9, 5.2]);
+		scene.shoot();
+		await frames(8);
+		const alpha = await readAlpha(device, volume.color);
+		const at = (x, y) => alpha.data[Math.floor(y * alpha.h) * alpha.w + Math.floor(x * alpha.w)];
+		const cover = alpha.data.filter((a) => a > 0.5).length / alpha.data.length;
+		console.log(`smoke: centre alpha ${at(0.5, 0.5).toFixed(2)}, below it ${at(0.5, 0.6).toFixed(2)}, top ${at(0.5, 0.02).toFixed(2)}, ${(cover * 100).toFixed(0)} % of the screen`);
+		test.check(at(0.5, 0.6) > 0.9, 'the smoke is opaque');
+		test.check(at(0.5, 0.5) < 0.5, 'the bullet hole is see-through');
+		test.check(at(0.5, 0.02) === 0, 'no smoke in the sky');
+		test.check(cover > 0.05 && cover < 0.7, 'the smoke covers part of the view');
+		await frames(4);
+		scene.hud();
+	} catch (e) {
+		test.check(false, 'exception ' + (e.stack ?? e));
+	}
+	test.done();
+}
+
+// Reads a texture back: {w, h, row (bytes), bytes}.
+async function read(device, tex, texel) {
+	const w = tex.width, h = tex.height, row = Math.ceil(w * texel / 256) * 256;
+	const buf = device.createBuffer({ size: row * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+	const enc = device.createCommandEncoder();
+	enc.copyTextureToBuffer({ texture: tex }, { buffer: buf, bytesPerRow: row }, [w, h]);
+	device.queue.submit([enc.finish()]);
+	await buf.mapAsync(GPUMapMode.READ);
+	const bytes = new Uint8Array(buf.getMappedRange()).slice();
+	buf.destroy();
+	return { w, h, row, bytes };
+}
+
+// The march target's alpha channel, read back (rgba16float).
+async function readAlpha(device, tex) {
+	const { w, h, row, bytes } = await read(device, tex, 8);
+	const halves = new Uint16Array(bytes.buffer);
+	const half = (v) => {
+		const e = (v >> 10) & 31, m = v & 1023;
+		return (e ? (1 + m / 1024) * 2 ** (e - 15) : m / 1024 * 2 ** -14) * (v >> 15 ? -1 : 1);
+	};
+	const data = new Float32Array(w * h);
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = half(halves[y * row / 2 + x * 4 + 3]);
+	return { w, h, data };
+}

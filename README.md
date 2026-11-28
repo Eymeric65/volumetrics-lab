@@ -1,0 +1,22 @@
+# Volumetrics Lab
+
+Live: https://eymeric65.github.io/volumetrics-lab/
+
+Test scenes for a video on volumetric effects, in raw WebGPU (no engine, no build). Plan:
+`PLAN.md`.
+
+- [CS2 smoke](smoke/): a voxel grid fixed to the map, flood-filled with a volume budget, ray-marched.
+- [Tiny planet](planet/): air and clouds in two froxel grids shaped like the camera's frustum.
+- [Ground fog](fog/): no volume at all, stacked sheets pushed around by a tiny 2D fluid sim.
+
+```
+python3 -m http.server                       # then http://localhost:8000/
+node tests/run.mjs planet shot.png           # a scene's checks in headless Chrome, plus a screenshot
+node tests/run.mjs tests/common              # the shared code's checks
+```
+
+Needs a browser with WebGPU (Chrome, Edge, Safari 26+, a recent Firefox). In every scene H hides
+the HUD (`?clean` starts
+without it) and V records the canvas to a .webm. The home page and the HUD use my brand's colours
+and fonts (`common/brand.css`, `assets/`). `.github/workflows/pages.yml` publishes the repo to
+GitHub Pages on every push to `main`.
