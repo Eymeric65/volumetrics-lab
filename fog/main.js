@@ -1,0 +1,336 @@
+// Ground fog (port of ground-fog/game.gd and fog_layers.gd): a night clearing, the hero, the fluid
+// sim around them and the 16 fog sheets it disturbs. Also the HUD, the reveal keys and the test
+// mode (tests/test_fog.gd's checks, plus the sim itself read back from the GPU).
+import { start } from '../common/app.js';
+import { shader, bindGroup, sampler, Uniforms } from '../common/gpu.js';
+import { perspective, viewMatrix, multiply, invert, length, lerp3 } from '../common/math.js';
+import { World, SAMPLES, grid, edges } from './world.js';
+import { Hero } from './hero.js';
+import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT } from './sim.js';
+
+const LAYER_STEPS = [16, 4, 1];
+const HELP = `WASD move, Shift run, Space jump, Q / Ctrl dash
+LMB slash, RMB wave attack, 1 2 3 tiny / medium / long stick
+T sim on the ground, L sheets 16 / 4 / 1, K wireframe, H hide, Esc mouse`;
+const NEAR = 0.05;
+const FAR = 400;
+const SHEET_N = 193;  // fog.wgsl's N: 48 m at 0.25 m
+const LIT = [{ arrayStride: 40, attributes: [
+	{ shaderLocation: 0, offset: 0, format: 'float32x3' },
+	{ shaderLocation: 1, offset: 12, format: 'float32x3' },
+	{ shaderLocation: 2, offset: 24, format: 'float32x4' }] }];
+const BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' } };
+
+class FogScene {
+	layerCount = 16;
+	spacing = 0.25;  // m between the sheets' vertices: they snap to it so they don't swim
+	thickness = 0.7;  // opacity of all the sheets together, kept when some are hidden
+
+	constructor(app) {
+		this.app = app;
+		this.time = 0;
+		this.simView = false;
+		this.wire = false;
+		if (app.testing) {  // SwiftShader renders on the CPU: a small canvas
+			app.canvas.style.width = '640px';
+			app.canvas.style.height = '360px';
+		}
+	}
+
+	async init() {
+		const device = this.app.device;
+		this.world = new World();
+		this.hero = new Hero(this.world);
+		this.hero.place([0, this.world.heightAt(0, 3) + 0.2, 3]);
+		this.sim = new FluidSim(device);
+		await this.sim.init();
+		this.showLayers(this.layerCount);
+		this.follow();
+
+		this.frame = new Uniforms(device, 16, 'frame');
+		const heights = buffer(device, this.world.heights, GPUBufferUsage.STORAGE);
+		this.shared = [this.frame.buffer, heights, this.sim.state[0], sampler(device)];  // frame.wgsl
+		const [scene, fog] = await Promise.all([shader(device, 'scene.wgsl'), shader(device, 'fog.wgsl')]);
+		const opaque = { depthWrite: true, depthCompare: 'less' };
+		this.skyDraw = new Draw(device, scene, 'full_vs', 'sky_fs', { depthWrite: false, depthCompare: 'always', lines: false }).bind([this.frame.buffer]);
+		this.floorDraw = new Draw(device, scene, 'floor_vs', 'floor_fs', opaque).bind(this.shared);
+		this.litDraw = new Draw(device, scene, 'lit_vs', 'lit_fs', { ...opaque, buffers: LIT }).bind([this.frame.buffer]);
+		this.sheetDraw = new Draw(device, fog, 'vs', 'fs', { depthWrite: false, depthCompare: 'less', blend: BLEND });
+		this.postDraw = new Draw(device, scene, 'full_vs', 'post_fs', { depth: false, lines: false, format: this.app.gpu.format });
+
+		this.floorIndex = indexed(device, grid(SAMPLES));
+		this.sheetIndex = indexed(device, grid(SHEET_N));
+		const props = this.world.props;
+		this.props = buffer(device, new Float32Array(props.data), GPUBufferUsage.VERTEX);
+		this.propIndex = indexed(device, new Uint32Array(props.index));
+		const body = this.hero.mesh();  // same topology every frame, only the vertices move
+		this.body = buffer(device, new Float32Array(body.data), GPUBufferUsage.VERTEX);
+		this.bodyIndex = indexed(device, new Uint32Array(body.index));
+	}
+
+	// Shows `count` sheets, bottom first (the reveal: 16, 4, 1), with the opacity that keeps the
+	// same total thickness.
+	showLayers(count) {
+		this.shown = Math.min(Math.max(count, 1), this.layerCount);
+		this.opacity = 1 - (1 - this.thickness) ** (1 / this.shown);
+	}
+
+	// Keeps the sheets centred on the player, snapped to their vertex spacing; the sim view (T)
+	// covers the sim.
+	follow() {
+		const p = this.hero.pos, s = this.spacing, corner = this.sim.origin(), half = this.sim.size() / 2;
+		this.center = [Math.round(p[0] / s) * s, Math.round(p[2] / s) * s];
+		this.simViewCenter = [corner[0] + half, corner[1] + half];
+	}
+
+	update(dt) {
+		const { input, testing } = this.app, hero = this.hero;
+		this.time += dt;
+		for (const button of input.clicks) {  // the first click captures the mouse, as in Godot
+			if (!input.locked && !testing) input.lock();
+			else if (button === 0) hero.slash();
+			else if (button === 2) hero.wave();
+		}
+		if (input.dx || input.dy) hero.look(input.dx, input.dy);
+		for (const [key, stick] of [['Digit1', 'tiny'], ['Digit2', 'medium'], ['Digit3', 'long']])
+			if (input.hit(key)) hero.setStick(stick);
+		if (input.hit('KeyQ') || input.hit('ControlLeft') || input.hit('ControlRight')) hero.dash();
+		if (input.hit('KeyT')) this.simView = !this.simView;
+		if (input.hit('KeyL')) this.showLayers(LAYER_STEPS[(LAYER_STEPS.indexOf(this.shown) + 1) % LAYER_STEPS.length]);
+		if (input.hit('KeyK')) this.wire = !this.wire;
+		hero.update(dt, (code) => input.key(code));
+		this.sim.step(dt, hero.pos, hero.splats, this.app.timer);
+		this.follow();
+	}
+
+	render() {
+		const { device, canvas, timer } = this.app;
+		this._targets();
+		const cam = this.hero.camera();
+		const viewProj = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, NEAR, FAR), viewMatrix(cam.pos, cam.right, cam.up, cam.back));
+		const f = this.frame, corner = this.sim.origin();
+		f.data.set(viewProj, 0);
+		f.data.set(invert(viewProj), 16);
+		f.set(8, [...cam.pos, this.time]);
+		f.set(9, [corner[0], corner[1], this.sim.size(), this.sim.cell]);
+		f.set(10, [this.center[0], this.center[1], this.opacity, 1]);
+		f.set(11, [+this.simView, +this.wire, NEAR, FAR]);
+		f.set(12, [canvas.width, canvas.height, 1, this.shown]);
+		this.world.wisps.forEach((w, i) => f.set(13 + i, [...w, 0]));
+		f.upload();
+		device.queue.writeBuffer(this.body, 0, new Float32Array(this.hero.mesh().data));
+
+		const w = +this.wire;
+		const encoder = device.createCommandEncoder();
+		let pass = encoder.beginRenderPass({
+			colorAttachments: [{ view: this.hdrView, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }],
+			depthStencilAttachment: { view: this.depthView, depthLoadOp: 'clear', depthClearValue: 1, depthStoreOp: 'store' },
+			timestampWrites: timer.pass('opaque'),
+		});
+		this.skyDraw.use(pass, false);
+		pass.draw(3);
+		this.floorDraw.use(pass, this.wire);
+		drawIndexed(pass, this.floorIndex[w]);
+		this.litDraw.use(pass, this.wire);
+		pass.setVertexBuffer(0, this.props);
+		drawIndexed(pass, this.propIndex[w]);
+		pass.setVertexBuffer(0, this.body);
+		drawIndexed(pass, this.bodyIndex[w]);
+		pass.end();
+
+		// The sheets test against the opaque depth and read it for their soft edge.
+		pass = encoder.beginRenderPass({
+			colorAttachments: [{ view: this.hdrView, loadOp: 'load', storeOp: 'store' }],
+			depthStencilAttachment: { view: this.depthView, depthReadOnly: true },
+			timestampWrites: timer.pass('fog'),
+		});
+		// SwiftShader takes ~0.4 s for the sheets: in test mode they are drawn every 15th frame
+		// (and while reading back, for the screenshot); the sim and the hero still run every frame.
+		this.renders = (this.renders ?? 0) + 1;
+		this.sheetsDrawn = !this.app.testing || this.renders % 15 === 0 || this._t?.reading;
+		if (this.sheetsDrawn) {
+			this.sheetDraw.use(pass, this.wire);
+			drawIndexed(pass, this.sheetIndex[w], this.shown);
+		}
+		pass.end();
+
+		pass = encoder.beginRenderPass({
+			colorAttachments: [{ view: this.app.output(), loadOp: 'clear', storeOp: 'store' }],
+			timestampWrites: timer.pass('post'),
+		});
+		this.postDraw.use(pass, false);
+		pass.draw(3);
+		pass.end();
+		timer.resolve(encoder);
+		device.queue.submit([encoder.finish()]);
+	}
+
+	// The HDR colour and the depth at the canvas size; the draws that read them are rebound.
+	_targets() {
+		const { device, canvas } = this.app;
+		if (this.hdr?.width === canvas.width && this.hdr?.height === canvas.height) return;
+		this.hdr?.destroy();
+		this.depth?.destroy();
+		const usage = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING;
+		this.hdr = device.createTexture({ size: [canvas.width, canvas.height], format: 'rgba16float', usage });
+		this.depth = device.createTexture({ size: [canvas.width, canvas.height], format: 'depth32float', usage });
+		this.hdrView = this.hdr.createView();
+		this.depthView = this.depth.createView();
+		this.sheetDraw.bind([...this.shared, this.depth]);
+		this.postDraw.bind([this.frame.buffer, null, null, null, null, this.hdr]);
+	}
+
+	hud() {
+		const h = this.hero, s = this.sim;
+		this.app.hud(`${Math.round(this.app.fps)} fps   stick ${h.stickName} (${h.stickLength.toFixed(1)} m)   ${this.shown} sheets   ` +
+			`sim ${s.cells}² × ${s.cell.toFixed(3)} m   ${h.splats.length} splats\n${this.app.timer.text()}\n${HELP}`);
+	}
+
+	// tests/test_fog.gd's schedule (frames at 60 fps), then the sim's state read back.
+	test(frame) {
+		const { test } = this.app, hero = this.hero;
+		const t = this._t ??= { stir: {}, ring: false, dash: 0 };
+		if (frame > 230) return;  // waiting for the read-back
+		if (frame === 60) {
+			const p = hero.pos, g = this.world.heightAt(p[0], p[2]);
+			test.check(hero.onFloor, 'hero stands on the ground');
+			test.check(Math.abs(p[1] - g) < 0.15, `feet on the wavy floor (${p[1].toFixed(2)} vs ${g.toFixed(2)})`);
+			hero.setStick('long');
+			hero.slash();
+		} else if (frame === 100) {
+			hero.setStick('tiny');
+			hero.slash();
+		} else if (frame === 140) {
+			hero.setStick('medium');
+			hero.wave();
+		} else if (frame === 200) {
+			t.dashFrom = [...hero.pos];
+			hero.dash();
+		} else if (frame === 215) {
+			t.dashTo = [...hero.pos];
+		} else if (frame === 230) {
+			const stir = Object.entries(t.stir).map(([k, v]) => `${k} ${v.toFixed(1)}`).join(', ');
+			test.check((t.stir.long ?? 0) > 3 * (t.stir.tiny ?? 0), `long stick stirs more than tiny (${stir})`);
+			test.check((t.stir.long ?? 0) > 0, 'the long slash reaches the fog');
+			test.check(t.ring, 'wave attack makes a ring');
+			test.check(t.dash > 15, `dash pushes the fog at ${t.dash.toFixed(1)} m/s`);
+			t.reading = true;
+			this._checkSim(t).then(() => {
+				this._checkMapping();
+				this._checkSheets();
+				this.hud();
+				const finish = () => this.sheetsDrawn ? test.done() : requestAnimationFrame(finish);  // a screenshot with the fog
+				finish();
+			});
+			return;
+		}
+		if (hero.attack === 'slash')
+			for (const s of hero.splats.slice(1)) t.stir[hero.stickName] = (t.stir[hero.stickName] ?? 0) + length(s.vel);  // [0] is the body
+		if (hero.splats.some((s) => s.ring && s.ring[0] > 0)) t.ring = true;
+		t.dash = Math.max(t.dash, length(hero.splats[0].vel));
+	}
+
+	// The sim on the GPU: cleared and moving along the dash, under the hero, untouched far away.
+	async _checkSim(t) {
+		const { device, test } = this.app, sim = this.sim, n = sim.cells;
+		const read = device.createBuffer({ size: n * n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+		const encoder = device.createCommandEncoder();
+		encoder.copyTextureToBuffer({ texture: sim.state[0] }, { buffer: read, bytesPerRow: n * 8 }, [n, n]);
+		device.queue.submit([encoder.finish()]);
+		const origin = [...sim.originCell], feet = [...this.hero.pos];
+		await read.mapAsync(GPUMapMode.READ);
+		const half = new Uint16Array(read.getMappedRange());
+		const cellAt = (i, j) => [0, 1, 2, 3].map((c) => f16(half[(j * n + i) * 4 + c]));
+		const at = (p) => cellAt(Math.floor(p[0] / sim.cell) - origin[0], Math.floor(p[2] / sim.cell) - origin[1]);
+		test.check(half.every((h) => (h & 0x7c00) !== 0x7c00), 'sim state is finite');
+		let density = 0, speed = 0;
+		for (let k = 0; k <= 8; k++) {
+			const s = at(lerp3(t.dashFrom, t.dashTo, k / 8));
+			density += s[2] / 9;
+			speed = Math.max(speed, Math.hypot(s[0], s[1]));
+		}
+		test.check(length([t.dashTo[0] - t.dashFrom[0], 0, t.dashTo[2] - t.dashFrom[2]]) > 2.5, 'the dash covered ground');
+		test.check(density < 0.6, `fog cleared along the dash (mean density ${density.toFixed(2)})`);
+		test.check(speed > 0.3, `the air still moves along the dash (${speed.toFixed(2)} m/s)`);
+		test.check(at(feet)[2] < 0.3, `fog cleared under the hero (${at(feet)[2].toFixed(2)})`);
+		let far = 0, farSpeed = 0;
+		for (const [ci, cj] of [[0, 0], [n - 12, 0], [0, n - 12], [n - 12, n - 12]])  // the corners, ~10 m away
+			for (let j = cj; j < cj + 12; j++)
+				for (let i = ci; i < ci + 12; i++) {
+					const s = cellAt(i, j);
+					far += s[2] / (4 * 144);
+					farSpeed = Math.max(farSpeed, Math.hypot(s[0], s[1]));
+				}
+		test.check(Math.abs(far - 1) < 0.05 && farSpeed < 0.5, `far field still (density ${far.toFixed(3)}, speed ${farSpeed.toFixed(2)} m/s)`);
+		read.unmap();
+	}
+
+	_checkMapping() {
+		const { test } = this.app, sim = this.sim, saved = sim.originCell;
+		const near = (a, b) => Math.abs(a[0] - b[0]) < 1e-6 && Math.abs(a[1] - b[1]) < 1e-6;
+		sim.originCell = [-64, -64];
+		test.check(near(sim.toGrid([0, 0, 0]), [63.5, 63.5]), 'world 0 between cells 63 and 64');
+		test.check(near(sim.toGrid([-8 + 0.0625, 0, -8 + 0.0625]), [0, 0]), "cell 0's centre");
+		test.check(sim.pack(this.hero.splats, this.hero.splats.length).byteLength === MAX_SPLATS * FLOATS_PER_SPLAT * 4, 'splat buffer size');
+		this.follow();
+		const corner = sim.origin(), half = sim.size() / 2;
+		test.check(near(this.simViewCenter, [corner[0] + half, corner[1] + half]), 'the ground view covers the sim');
+		sim.originCell = saved;
+		this.follow();
+	}
+
+	_checkSheets() {
+		for (const n of [this.layerCount, 4, 1]) {
+			this.showLayers(n);
+			this.app.test.check(Math.abs(1 - (1 - this.opacity) ** n - this.thickness) < 1e-4, `${n} sheets keep the fog's thickness`);
+		}
+		this.showLayers(this.layerCount);
+	}
+}
+
+// A render pipeline in both topologies (K draws every mesh as lines: WebGPU has no line polygon
+// mode), each with its own bind group (layouts are 'auto').
+class Draw {
+	constructor(device, module, vs, fs, { buffers = [], blend, depth = true, depthWrite, depthCompare, lines = true, format = 'rgba16float' }) {
+		this.device = device;
+		this.pipes = (lines ? ['triangle-list', 'line-list'] : ['triangle-list']).map((topology) => device.createRenderPipeline({
+			layout: 'auto',
+			vertex: { module, entryPoint: vs, buffers },
+			fragment: { module, entryPoint: fs, targets: [{ format, blend }] },
+			primitive: { topology },
+			depthStencil: depth ? { format: 'depth32float', depthWriteEnabled: depthWrite, depthCompare } : undefined,
+		}));
+	}
+	bind(entries) {
+		this.groups = this.pipes.map((p) => bindGroup(this.device, p, entries));
+		return this;
+	}
+	use(pass, wire) {
+		const i = wire ? this.pipes.length - 1 : 0;
+		pass.setPipeline(this.pipes[i]);
+		pass.setBindGroup(0, this.groups[i]);
+	}
+}
+
+function buffer(device, data, usage) {
+	const b = device.createBuffer({ size: data.byteLength, usage: usage | GPUBufferUsage.COPY_DST });
+	device.queue.writeBuffer(b, 0, data);
+	return b;
+}
+
+// Triangles and their edges (the wireframe), as index buffers.
+function indexed(device, triangles) {
+	return [triangles, edges(triangles)].map((index) => ({ buffer: buffer(device, index, GPUBufferUsage.INDEX), count: index.length }));
+}
+
+function drawIndexed(pass, { buffer, count }, instances = 1) {
+	pass.setIndexBuffer(buffer, 'uint32');
+	pass.drawIndexed(count, instances);
+}
+
+function f16(h) {
+	const e = (h >> 10) & 31, m = h & 1023, s = h & 0x8000 ? -1 : 1;
+	return s * (e === 0 ? m * 2 ** -24 : (1 + m / 1024) * 2 ** (e - 15));
+}
+
+start(FogScene);

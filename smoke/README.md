@@ -1,0 +1,42 @@
+# Scene 1: CS2 smoke (WebGPU)
+
+The Godot scene (`scenes/01_smoke.tscn`, branch `feature/smoke`) ported to raw WebGPU and WGSL:
+no engine, no dependencies, no build step.
+
+```
+python3 -m http.server          # at the repo root, then open http://localhost:8000/smoke/
+node tests/run.mjs smoke out.png    # the checks, headless (SwiftShader)
+```
+
+The map is a 0.1 m voxel grid fixed in world space (`grid.js`), baked once at load. The level is
+boxes, so the bake is analytic: a cell is solid when a box overlaps it (the door rebakes only its
+own cells). A throw floods the volume budget from the landing point on a Web Worker
+(`fill_worker.js`), nearest cells first. The distance is a fast march (eikonal), not a graph
+search over neighbours, which grows a faceted polyhedron (a "diamond"): the front is round.
+A second march gives each cell its depth from the smoke's open edge (walls are not edges).
+
+- `smoke.wgsl` ray-marches that smooth field over the whole screen, up to the level's depth
+  buffer: noise-eroded and warped (the shared noise volume's inverted Worley), 5 steps toward
+  the sun, ambient, a Henyey-Greenstein phase. Growth is animated against `grow_radius(t)`,
+  nothing re-uploaded. Bullets and HE are capsules the shader carves.
+- No TAA here: a resolve pass blends each frame with the last one (reprojected through the
+  smoke's mean depth, clamped to the 3×3 neighbourhood so nothing ghosts). That is what turns
+  the per-pixel ray jitter into smooth smoke.
+- The level and the player have no physics engine: box meshes lit by the sun (shadows are
+  ray-box tests in the shader), a capsule that collides as its bounding box.
+
+Controls are on screen:
+
+| Key | |
+|---|---|
+| click | capture the mouse (Esc releases it) |
+| RMB / E | throw where you look |
+| 1 2 3 4 | sealed room (27 m³ = the cube), yard, corridor, doorway |
+| R | rethrow |
+| - / = | budget ∓1 m³ (shift: 10), rethrows |
+| LMB / Q | bullet (0.3 m, 2 s) / HE (4.5 m, 4 s): carved, grows back |
+| G / B / X | door, voxel view (Godot: V), x-ray (hide the walls) |
+| J | ray jitter on/off |
+| WASD Space Shift | walk, jump, run |
+| F | fly (Space / C up and down) |
+| [ ] / H / V | turn the sun, hide the HUD, record a .webm |

@@ -1,7 +1,9 @@
 # Volumetrics Lab: plan
 
-Test scenes for a YouTube video on volumetric effects. Godot 4.6, Forward+, **Godot's volumetric
-fog is off everywhere**: every volume is our own code. Minimal code, one PR per step.
+Test scenes for a YouTube video on volumetric effects, published as web pages (GitHub Pages).
+**Raw WebGPU + WGSL**, no engine, no build step: every volume is our own code. Minimal code,
+one PR per step. The first version was Godot 4.6 (branches `feature/smoke`, `feature/ground-fog`,
+`feature/planet`, kept as references); Godot's web export has no compute shaders, so it moved.
 
 Three ways to fake a volume, each in its own space:
 
@@ -14,35 +16,34 @@ Three ways to fake a volume, each in its own space:
 
 ## Repo
 
-- Each scene opens on its own (`godot --path . scenes/01_smoke.tscn`).
-- Footage comes from Movie Maker: `--write-movie clip.avi --fixed-fps 60`.
+- Each scene is a page: `python3 -m http.server` at the root, then `/smoke/`, `/planet/`, `/fog/`.
+- Footage: V records the canvas to a .webm (fixed 60 fps steps while recording).
+- Checks: `node tests/run.mjs <scene> [shot.png]` runs the scene's test mode in headless Chrome
+  (CPU WebGPU), prints its checks, exits 1 on a failure, a WGSL error or a GPU validation error.
 
 ```
-common/
-  player.gd           capsule CharacterBody3D + fly-cam toggle (F)
-  test_level.gd       room 3×3×3, corridor, doorway, open yard (box StaticBodies, built from data)
-  hud.gd              on-screen stats and controls
-  noise_3d.gd         NoiseTexture3D helpers (Perlin, inverted cellular)
-  raymarch.gdshaderinc   shared volume math
-scenes/01_smoke.tscn   smoke/ smoke_grid.gd, smoke.gdshader, smoke_debug.gd
-scenes/02_sky.tscn     sky/   atmosphere_luts.glsl, sky.gdshader, clouds.gdshader
-scenes/03_fog.tscn     fog/   fluid.glsl, ground_fog.gd, fog_layer.gdshader
+common/   app.js (loop, HUD, recording, test mode), gpu.js (device, WGSL #include, uniforms,
+          timers), math.js, input.js, noise.js + noise.wgsl (the shared tileable 3D noise)
+smoke/    grid.js, fill_worker.js, volume.js, smoke.wgsl, raymarch.wgsl, level.js
+planet/   planet_mesh.js, camera.js, volumes.js, shaders/ (luts, air, clouds, ground, composite)
+fog/      the fluid sim (fluid.wgsl), the hero, the fog sheets
+tests/run.mjs   headless runner
 ```
 
 ## Shared pieces
 
-**`raymarch.gdshaderinc`** (included by the smoke and the clouds):
+**`raymarch`** (the smoke's; the planet has its own in `planet/shaders/common.wgsl`):
 - world position rebuilt from the depth texture, so the march stops at walls
 - ray / box and ray / slab intersection
 - Beer-Lambert transmittance
 - two-lobe Henyey-Greenstein phase (clouds glow toward the sun)
 - the "powder" darkening term (Horizon Zero Dawn)
 - a short march toward the sun for shadowing
-- a per-pixel jitter on the ray start, smoothed by Godot's TAA (a project setting)
+- a per-pixel jitter on the ray start, smoothed by a temporal resolve (no TAA in WebGPU)
 
-**3D noise**: Godot's `NoiseTexture3D` (FastNoiseLite, `seamless = true`): a 128³ Perlin
-texture and a 32³ inverted cellular (Worley) texture, combined into Perlin-Worley in the shader.
-No noise code (the 3D-noise video already covers it).
+**3D noise**: one tileable 128³ RGBA volume written by a compute pass at startup
+(`common/noise.wgsl`): Perlin fBm, two inverted Worley fBms, a finer Perlin. Combined into
+Perlin-Worley in the shaders.
 
 **Reveal**: hotkeys for every "here's the trick" moment: the voxel grid, X-ray (hide the
 level's meshes), march-step heatmap, wireframe, the sim texture in a corner, stats.
@@ -119,6 +120,6 @@ depth fade against ground and props. The sim border blends into static fog.
 
 ## Risks
 
-- TAA ghosting on moving smoke: fallback = no jitter, more steps.
-- Cloud cost at full resolution: fallback = `CompositorEffect` at quarter res, same shader code.
-- Windowed Godot runs have crashed the laptop: every visual check is asked first.
+- Ghosting from the smoke's temporal resolve: clamped to the 3×3 neighbourhood; fallback = no jitter, more steps.
+- Cloud grid cost at high resolution: R / T swap the grid sizes live; GPU timers per pass in the HUD.
+- Windowed GPU runs have crashed the laptop: checks run headless (tests/run.mjs, CPU WebGPU); a real-GPU run is asked first.

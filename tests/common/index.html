@@ -1,0 +1,47 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>common checks</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../common/style.css">
+<canvas></canvas><div id="hud"></div>
+<script type="module">
+// The shared code's own checks: node tests/run.mjs tests/common
+import { start } from '../../common/app.js';
+import { makeNoise } from '../../common/noise.js';
+import { perspective, viewMatrix, multiply, invert, lookAxes } from '../../common/math.js';
+
+start(class {
+	constructor(app) { this.app = app; }
+	async init() {
+		const { device, test } = this.app;
+		const m = multiply(perspective(1, 1.5, 0.1, 100), viewMatrix([1, 2, 3], ...lookAxes([1, 2, 3], [0, 0, 0])));
+		const id = multiply(m, invert(m));
+		test.check(id.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-4), 'matrix inverse');
+		const N = 64;
+		const noise = await makeNoise(device, N);
+		const buf = device.createBuffer({ size: N * N * N * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+		const enc = device.createCommandEncoder();
+		enc.copyTextureToBuffer({ texture: noise }, { buffer: buf, bytesPerRow: N * 4, rowsPerImage: N }, [N, N, N]);
+		device.queue.submit([enc.finish()]);
+		await buf.mapAsync(GPUMapMode.READ);
+		const px = new Uint8Array(buf.getMappedRange());
+		for (let c = 0; c < 4; c++) {
+			let lo = 255, hi = 0, sum = 0;
+			for (let i = c; i < px.length; i += 4) { lo = Math.min(lo, px[i]); hi = Math.max(hi, px[i]); sum += px[i]; }
+			const mean = sum / (px.length / 4);
+			test.check(hi - lo > 120 && mean > 40 && mean < 215, `noise channel ${'rgba'[c]}: ${lo}..${hi}, mean ${mean.toFixed(0)}`);
+		}
+		// tiling: the first and last slices are neighbours, as close as two inner neighbours
+		const at = (x, y, z, c) => px[((z * N + y) * N + x) * 4 + c];
+		let edge = 0, inner = 0;
+		for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+			edge += Math.abs(at(x, y, N - 1, 0) - at(x, y, 0, 0));
+			inner += Math.abs(at(x, y, N / 2 - 1, 0) - at(x, y, N / 2, 0));
+		}
+		test.check(edge < inner * 1.6, `noise tiles (edge ${edge} vs inner ${inner})`);
+		test.done();
+	}
+	update() {}
+	render() {}
+});
+</script>

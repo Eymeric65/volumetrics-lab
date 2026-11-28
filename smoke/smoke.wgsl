@@ -1,0 +1,196 @@
+// The smoke (port of smoke/smoke.gdshader): a full-screen pass ray-marching the grid's 3D texture
+// up to the opaque scene (the level's depth buffer), then a resolve pass that blends it with
+// last frame's result (Godot had TAA for that) and composites it over the level.
+#include "raymarch.wgsl"
+
+const MAX_HOLES = 16;
+
+struct U {
+	inv_view_proj: mat4x4f,
+	prev_view_proj: mat4x4f,  // last frame's, to find this pixel in the history
+	camera: vec4f,  // w: now, seconds, the clock the holes and the wind run on
+	grid_min: vec4f,  // w: edge_range, metres, R = 1
+	grid_size: vec4f,  // w: max_arrival, metres, G = 1
+	sun_dir: vec4f,  // toward the sun; w: grow_radius, metres reached so far
+	sun_color: vec4f,  // w: fade
+	misc: vec4f,  // hole count, jitter on, frame, history valid
+	// Bullets and HE: capsules carved out of the smoke that grow back. Sphere = a capsule with a == b.
+	hole_a: array<vec4f, MAX_HOLES>,  // xyz start, w radius
+	hole_b: array<vec4f, MAX_HOLES>,  // xyz end, w seconds to grow back
+	hole_made: array<vec4f, 4>,  // `now` when made, four per row
+}
+
+@group(0) @binding(0) var<uniform> u: U;
+// R: distance to the smoke's open edge / edge_range (0 outside the smoke). G: arrival / max_arrival.
+// Both are smooth fields, so the trilinear lookup gives a smooth surface, not voxel steps.
+@group(0) @binding(1) var grid_tex: texture_3d<f32>;
+@group(0) @binding(2) var noise_tex: texture_3d<f32>;  // common/noise.wgsl; g: inverted Worley
+@group(0) @binding(3) var clamped: sampler;
+@group(0) @binding(4) var repeated: sampler;
+@group(0) @binding(5) var depth_tex: texture_depth_2d;
+// The resolve's inputs.
+@group(0) @binding(6) var march_tex: texture_2d<f32>;
+@group(0) @binding(7) var dist_tex: texture_2d<f32>;
+@group(0) @binding(8) var history_tex: texture_2d<f32>;
+
+const DENSITY = 8.0;  // extinction per metre inside the smoke
+const SOFTNESS = 0.35;  // metres over which the smoke thickens from its edge
+const EROSION = 0.45;  // metres of edge the noise can eat
+const WARP = 0.2;  // metres the noise moves the lookup: hides the grid
+const NOISE_SCALE = 0.35;  // noise tiles per metre
+const NOISE_WIND = vec3f(0.01, 0.04, 0.0);  // tiles per second
+const ALBEDO = vec3f(0.6);  // Godot's 0.8 sRGB source colour, in linear
+const AMBIENT = vec3f(0.13, 0.17, 0.21);  // (0.4, 0.45, 0.5) sRGB, in linear
+const STEP = 0.05;
+const MAX_STEPS = 512;
+const BLEND = 0.15;  // weight of this frame against the history
+
+fn noise(q: vec3f) -> f32 {
+	return textureSampleLevel(noise_tex, repeated, q, 0.0).g;
+}
+
+// How much of the smoke at `p` the holes remove, 0..1. A hole punches open in 0.12 s, holds,
+// then closes over the second half of its time.
+fn carved(p: vec3f) -> f32 {
+	var c = 0.0;
+	for (var i = 0; i < i32(u.misc.x); i++) {
+		let age = u.camera.w - u.hole_made[i / 4][i % 4];
+		let regrow = u.hole_b[i].w;
+		let r = u.hole_a[i].w * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.5 * regrow, regrow, age));
+		if (r <= 0.0) {
+			continue;
+		}
+		let a = u.hole_a[i].xyz;
+		let ab = u.hole_b[i].xyz - a;
+		let h = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+		c = max(c, 1.0 - smoothstep(r * 0.75, r, length(p - a - ab * h)));
+	}
+	return c;
+}
+
+// Smoke density at `p`, 0..1; `detail` adds the noise (skipped on the light march).
+fn smoke(p_in: vec3f, detail: bool) -> f32 {
+	var p = p_in;
+	let q = p * NOISE_SCALE + NOISE_WIND * u.camera.w;
+	var n = 0.5;
+	if (detail) {
+		let w = vec3f(noise(q * 0.5 + vec3f(0.13, 0.0, 0.0)), noise(q * 0.5 + vec3f(0.47, 0.21, 0.0)),
+			noise(q * 0.5 + vec3f(0.0, 0.71, 0.37)));
+		p += (w - 0.5) * 2.0 * WARP;
+	}
+	let g = textureSampleLevel(grid_tex, clamped, (p - u.grid_min.xyz) / u.grid_size.xyz, 0.0);
+	if (g.r <= 0.0) {
+		return 0.0;
+	}
+	// Metres inside the smoke: from its open edge, or from the front while it still grows.
+	let inside = min(g.r * u.grid_min.w, u.sun_dir.w - g.g * u.grid_size.w);
+	if (detail) {
+		n = 0.65 * noise(q) + 0.35 * noise(q * 3.1);
+	}
+	var d = smoothstep(0.0, SOFTNESS, inside - EROSION * (1.0 - n));
+	if (d > 0.0 && u.misc.x > 0.0) {
+		d *= 1.0 - carved(p);
+	}
+	return d;
+}
+
+fn sun_transmittance(p: vec3f) -> f32 {
+	var od = 0.0;
+	for (var k = 1; k <= 5; k++) {
+		od += smoke(p + u.sun_dir.xyz * (0.2 * f32(k)), false);
+	}
+	return exp(-od * 0.2 * DENSITY * u.sun_color.w);
+}
+
+@vertex
+fn vs_fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+	return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
+}
+
+struct March {
+	@location(0) color: vec4f,  // premultiplied light, alpha
+	@location(1) dist: f32,  // where the smoke is along the ray (its mean depth), for the resolve
+}
+
+@fragment
+fn fs_march(@builtin(position) frag: vec4f) -> March {
+	let uv = frag.xy / vec2f(textureDimensions(depth_tex));
+	let origin = u.camera.xyz;
+	let dir = normalize(unproject(uv, 1.0, u.inv_view_proj) - origin);
+	let scene = length(unproject(uv, textureLoad(depth_tex, vec2i(frag.xy), 0), u.inv_view_proj) - origin);
+	let box = ray_box(origin, dir, u.grid_min.xyz, u.grid_min.xyz + u.grid_size.xyz);
+	let t_end = min(box.y, scene);
+	var t = max(box.x, 0.0);
+	var out = March(vec4f(0.0), scene);
+	if (t_end <= t) {
+		return out;
+	}
+	t += STEP * select(0.5, ray_jitter(frag.xy, u.misc.z), u.misc.y > 0.0);
+
+	let phase = phase_hg(dot(dir, u.sun_dir.xyz), 0.3);
+	let fade = u.sun_color.w;
+	var transmittance = 1.0;
+	var light = vec3f(0.0);
+	var dist_sum = 0.0;
+	for (var i = 0; i < MAX_STEPS && t < t_end; i++) {
+		let p = origin + dir * t;
+		let d = smoke(p, true);
+		if (d > 0.001) {
+			let step_t = exp(-d * DENSITY * fade * STEP);
+			let lit = ALBEDO * (u.sun_color.rgb * sun_transmittance(p) * phase + AMBIENT);
+			let w = transmittance * (1.0 - step_t);
+			light += w * lit;
+			dist_sum += w * t;
+			transmittance *= step_t;
+			if (transmittance < 0.01) {
+				break;
+			}
+			t += STEP;
+		} else {
+			t += STEP * 2.0;  // empty: stride over it
+		}
+	}
+	out.color = vec4f(light, 1.0 - transmittance);
+	if (out.color.a > 0.001) {
+		out.dist = dist_sum / out.color.a;
+	}
+	return out;
+}
+
+struct Resolve {
+	@location(0) screen: vec4f,  // tonemapped, premultiplied, blended over the level
+	@location(1) history: vec4f,  // linear, next frame's history
+}
+
+// The temporal blend that stands in for Godot's TAA: last frame's result, found by reprojecting
+// the smoke's mean depth, clamped to this frame's 3×3 neighbourhood (so a moving smoke doesn't
+// ghost), mixed with this frame at BLEND.
+@fragment
+fn fs_resolve(@builtin(position) frag: vec4f) -> Resolve {
+	let size = vec2i(textureDimensions(march_tex));
+	let px = vec2i(frag.xy);
+	let cur = textureLoad(march_tex, px, 0);
+	var lo = cur;
+	var hi = cur;
+	for (var k = 0; k < 9; k++) {
+		let s = textureLoad(march_tex, clamp(px + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), size - 1), 0);
+		lo = min(lo, s);
+		hi = max(hi, s);
+	}
+	var c = cur;
+	if (u.misc.w > 0.0) {
+		let uv = frag.xy / vec2f(size);
+		let origin = u.camera.xyz;
+		let p = origin + normalize(unproject(uv, 1.0, u.inv_view_proj) - origin) * textureLoad(dist_tex, px, 0).r;
+		let prev = u.prev_view_proj * vec4f(p, 1.0);
+		let puv = vec2f(prev.x, -prev.y) / prev.w * 0.5 + 0.5;
+		if (prev.w > 0.0 && all(puv >= vec2f(0.0)) && all(puv <= vec2f(1.0))) {
+			let h = textureSampleLevel(history_tex, clamped, puv, 0.0);
+			c = mix(clamp(h, lo, hi), cur, BLEND);
+		}
+	}
+	var out: Resolve;
+	out.history = c;
+	out.screen = vec4f(tonemap(c.rgb / max(c.a, 1e-4)) * c.a, c.a);
+	return out;
+}
