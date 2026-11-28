@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-cq-theme="dark">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volumetrics lab · Eymeric Chauchat</title>
@@ -7,9 +7,11 @@
 <meta property="og:title" content="Volumetrics lab">
 <meta property="og:description" content="Fumée, ciel, nuages et brouillard en WebGPU brut, en direct dans le navigateur.">
 <meta property="og:image" content="assets/planet.webp">
-<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="common/brand.css">
+<link rel="icon" href="https://eymeric.me/favicon.svg" type="image/svg+xml">
+<!-- My brand and the lab's header come from eymeric.me (not kept in this public repo). -->
+<link rel="stylesheet" href="https://eymeric.me/kit/v1/brand.css">
+<script type="module" src="https://eymeric.me/kit/v1/kit.js"></script>
+<link rel="stylesheet" href="common/theme.css">
 <style>
 	* { box-sizing: border-box; }
 	html { scroll-behavior: smooth; }
@@ -24,18 +26,10 @@
 	a { color: inherit; }
 	.wrap { width: min(1120px, 100% - 3rem); margin-inline: auto; }
 
-	/* header: glass, as the scenes' HUD */
-	header {
-		position: sticky; top: 0; z-index: 10;
-		background: var(--glass); border-bottom: 1px solid var(--glass-border);
-		-webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
-	}
-	header .wrap { display: flex; align-items: center; justify-content: space-between; height: 3.6rem; }
+	/* footer: my name */
 	.me { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; font: 600 1.02rem/1 var(--font-display); }
-	.me .logo { width: 1.6rem; height: 1.6rem; color: var(--vermilion); }
-	.me small { font: 500 0.68rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+	.me .cq-logo { width: 1.6rem; height: 1.6rem; color: var(--vermilion); }
 	nav { display: flex; gap: 1.4rem; align-items: center; }
-	.right { display: flex; align-items: center; gap: 1.4rem; }
 	nav a { font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; color: var(--muted); transition: color 0.2s; }
 	nav a:hover { color: var(--text); }
 
@@ -157,19 +151,7 @@
 	}
 </style>
 
-<header>
-	<div class="wrap">
-		<a class="me" href="https://eymeric.me/"><span class="logo"></span>Eymeric Chauchat <small>/ volumetrics lab</small></a>
-		<div class="right">
-			<nav>
-				<a href="#scenes" data-i18n="navScenes">Scènes</a>
-				<a href="https://github.com/Eymeric65/volumetrics-lab">Code</a>
-				<a href="https://eymeric.me/">eymeric.me</a>
-			</nav>
-			<span id="langs"></span>
-		</div>
-	</div>
-</header>
+<cq-bar slug="volumetrics"></cq-bar>
 
 <div class="wrap"><p id="nogpu" role="alert" data-i18n="noGpu"></p></div>
 
@@ -248,7 +230,7 @@
 
 <footer>
 	<div class="wrap">
-		<a class="me" href="https://eymeric.me/"><span class="logo"></span>Eymeric Chauchat</a>
+		<a class="me" href="https://eymeric.me/"><span class="cq-logo"></span>Eymeric Chauchat</a>
 		<span data-i18n="video">La vidéo arrive, restez connectés !</span>
 		<nav>
 			<a href="https://github.com/Eymeric65/volumetrics-lab">GitHub</a>
@@ -258,7 +240,7 @@
 	</div>
 </footer>
 <script type="module">
-	import { translatePage, switcher, webgpuWorks, NO_WEBGPU, lang, onLang } from './common/i18n.js';
+	import { translatePage, webgpuWorks, NO_WEBGPU, lang, onLang } from './common/i18n.js';
 	// The write-up lives on my site, in the same language as the lab.
 	const article = () => { document.querySelector('#article').href = `https://eymeric.me/${lang()}/chauquest/volumetrics/`; };
 	article();
@@ -272,10 +254,8 @@
 			a.setAttribute('aria-disabled', 'true');
 		}
 	});
-	document.querySelector('#langs').replaceWith(switcher());
 	const tags = (...t) => t.map((x) => `<span>${x}</span>`).join('');
 	translatePage({
-		navScenes: { fr: 'Scènes', en: 'Scenes', ja: 'シーン' },
 		eyebrow: { fr: 'Volumetrics lab · WebGPU brut', en: 'Volumetrics lab · raw WebGPU', ja: 'Volumetrics lab · 素の WebGPU' },
 		title: {
 			fr: 'Trois manières de truquer un <em>volume</em>',

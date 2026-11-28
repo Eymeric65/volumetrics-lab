@@ -1,0 +1,43 @@
+/* The lab's look comes from eymeric.me's kit: every page loads https://eymeric.me/kit/v1/brand.css
+   (dark, with <html data-cq-theme="dark">) and these names map onto its --cq-* tokens. My brand
+   isn't kept in this repo. Without the kit (a fork, offline), the fallbacks give a plain dark page. */
+
+:root {
+	color-scheme: dark;
+	--neutral-50: var(--cq-neutral-50, #eee);
+	--neutral-400: var(--cq-neutral-400, #999);
+	--neutral-800: var(--cq-neutral-800, #333);
+	--neutral-900: var(--cq-neutral-900, #222);
+	--neutral-950: var(--cq-neutral-950, #111);
+	--prussian: var(--cq-prussian-ink-dark, steelblue);
+	--prussian-soft: var(--cq-prussian-soft-dark, #234);
+	--vermilion: var(--cq-vermilion-ink-dark, tomato);
+	--vermilion-soft: var(--cq-vermilion-soft-dark, #422);
+	--on-accent: var(--cq-ink-contrast-dark, #111);
+
+	--bg: var(--neutral-950);
+	--surface: var(--neutral-900);
+	--border: var(--neutral-800);
+	--text: var(--neutral-50);
+	--muted: var(--neutral-400);
+	--accent: var(--prussian);
+	--accent-other: var(--vermilion);
+	--glass: color-mix(in oklab, var(--neutral-950) 62%, transparent);
+	--glass-border: color-mix(in oklab, var(--neutral-50) 12%, transparent);
+
+	--font-display: var(--cq-font-display, Georgia, serif);
+	--font-body: var(--cq-font-body, system-ui, sans-serif);
+	--font-mono: var(--cq-font-mono, ui-monospace, monospace);
+	--radius: var(--cq-radius, 3px);
+	--radius-media: var(--cq-radius-media, 5px);
+}
+
+.eyebrow {
+	font: 500 0.72rem/1.2 var(--font-mono);
+	letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent);
+}
+
+/* Japanese: no fake italics, no tight tracking */
+:lang(ja) em { font-style: normal; }
+:lang(ja) h1, :lang(ja) h2, :lang(ja) h3 { letter-spacing: 0.02em; line-height: 1.3; word-break: keep-all; }  /* break at <wbr> only */
+:lang(ja) .eyebrow { letter-spacing: 0.08em; }

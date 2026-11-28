@@ -1,5 +1,6 @@
 // Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it (?clean: hidden from the start),
-// the language switcher (common/i18n.js), and the test mode used by tests/run.mjs (?test).
+// and the test mode used by tests/run.mjs (?test). The way back and the languages are the lab's
+// header, <cq-bar> from eymeric.me's kit (common/i18n.js answers its language clicks).
 //
 // A scene is a class: constructor(app), async init(), update(dt), render(), and in test mode
 // test(frame), called every frame until it calls app.test.done(). A scene draws its final image
@@ -10,16 +11,14 @@
 // screenshot, and only one frame is in flight (offscreen, nothing else paces the loop).
 import { initGPU, fitCanvas, Timer } from './gpu.js';
 import { Input } from './input.js';
-import { t, switcher, onLang, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
-
-const BACK = { fr: 'Labo', en: 'Lab', ja: 'ラボ' };
+import { t, onLang, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
 
 export async function start(Scene) {
 	const canvas = document.querySelector('canvas');
 	const hudEl = document.querySelector('#hud');
 	const params = new URLSearchParams(location.search);
 	const test = new Test();
-	corner(params.has('clean'));
+	if (params.has('clean') || params.has('test')) document.querySelector('cq-bar')?.remove();  // covers, captures
 	let gpu;
 	try {
 		gpu = await initGPU(canvas);
@@ -96,13 +95,13 @@ class Test {
 	}
 }
 
-// No WebGPU (or no device): why, and a way back to the lab. Under the top right corner, which
-// stays clickable.
+// No WebGPU (or no device): why, and a way back to the lab. Under the lab's header, which stays
+// clickable.
 function showError(e) {
 	const missing = !navigator.gpu || e.message === 'No WebGPU adapter.';
 	const box = document.createElement('div');
 	box.id = 'error';
-	box.innerHTML = '<div class="panel"><span class="logo"></span><p class="why"></p><p class="detail"></p><a class="button" href="../"></a></div>';
+	box.innerHTML = '<div class="panel"><span class="cq-logo"></span><p class="why"></p><p class="detail"></p><a class="button" href="../"></a></div>';
 	const draw = () => {
 		box.querySelector('.why').innerHTML = missing ? t(NO_WEBGPU) : '';
 		box.querySelector('.detail').textContent = missing ? '' : e.message;
@@ -111,26 +110,6 @@ function showError(e) {
 	draw();
 	onLang(draw);
 	document.body.append(box);
-}
-
-// Top right: the way back to the lab and the language switcher (none with ?clean).
-function corner(clean) {
-	const back = document.querySelector('#back');
-	if (clean) {
-		back?.remove();
-		return;
-	}
-	const box = document.createElement('div');
-	box.id = 'corner';
-	document.body.append(box);
-	box.append(switcher());
-	if (back) {
-		box.append(back);
-		const label = back.querySelector('[data-label]');
-		const draw = () => { if (label) label.textContent = t(BACK); };
-		draw();
-		onLang(draw);
-	}
 }
 
 // Test mode's render target: the canvas's size and format, readable.

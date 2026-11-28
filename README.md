@@ -19,6 +19,8 @@ node tests/run.mjs tests/nogpu               # the site in a Chrome without WebG
 Needs a browser with WebGPU (Chrome, Edge, Safari 26+, a recent Firefox). In every scene H hides
 the HUD (`?clean` starts
 without it). The site speaks French (default), English and Japanese: `common/i18n.js`, `?lang=fr|en|ja`,
-and help texts name the keys your keyboard really has there (ZQSD on AZERTY). The home page and the
-HUD use my brand's colours and fonts (`common/brand.css`, `assets/`). `.github/workflows/pages.yml` publishes the repo to
+and help texts name the keys your keyboard really has there (ZQSD on AZERTY). The look and the lab's
+header (`<cq-bar>`: back to the lab, the article, the languages) come from my site's kit,
+`https://eymeric.me/kit/v1/`; `common/theme.css` maps them onto the lab's names. My brand isn't kept in this
+repo, and without the kit the pages fall back to a plain dark look. `.github/workflows/pages.yml` publishes the repo to
 GitHub Pages on every push to `main`.
