@@ -15,8 +15,11 @@ own cells). A throw floods the volume budget from the landing point on a Web Wor
 search over neighbours, which grows a faceted polyhedron (a "diamond"): the front is round.
 A second march gives each cell its depth from the smoke's open edge (walls are not edges).
 
-- `smoke.wgsl` ray-marches that smooth field over the whole screen, up to the level's depth
-  buffer: noise-eroded and warped (the shared noise volume's inverted Worley), 5 steps toward
+- `smoke.wgsl` ray-marches that smooth field up to the level's depth buffer, only through the
+  smoke's bounding box (its cells plus the 0.3 m the warp and the blend can reach: about 58 m³
+  of the grid's 2152 for 27 m³ of smoke) and at half resolution per axis, a quarter of the rays.
+  The resolve upsamples it to the screen by nearest depth: at a wall's edge each pixel takes the
+  march texel that stopped at its own depth, so the smoke doesn't bleed over walls. Noise-eroded and warped (the shared noise volume's inverted Worley), 5 steps toward
   the sun, ambient, a Henyey-Greenstein phase. Growth is animated against `grow_radius(t)`,
   nothing re-uploaded. Bullets and HE are capsules the shader carves.
 - No TAA here: a resolve pass blends each frame with the last one (reprojected through the
@@ -37,6 +40,8 @@ Controls are on screen:
 | LMB / Q | bullet (0.3 m, 2 s) / HE (4.5 m, 4 s): carved, grows back |
 | G / B / X | door, voxel view (Godot: V), x-ray (hide the walls) |
 | J | ray jitter on/off |
+| K | march resolution: 1/2, 1/4, full (per axis) |
+| O | march box: the smoke's / the whole grid (the cost before) |
 | WASD Space Shift | walk, jump, run |
 | F | fly (Space / C up and down) |
 | [ ] / H | turn the sun, hide the HUD |

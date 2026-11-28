@@ -49,6 +49,11 @@ export async function runTests(scene) {
 
 		const yard = [-3, 0.1, 5.2];
 		fill('yard, 27 m3', yard, 27);
+		const [blo, bhi] = grid.box;
+		const inBox = centers().every((p) => p.every((v, k) => v > blo[k] && v < bhi[k]));
+		const boxM3 = bhi.reduce((a, v, k) => a * (v - blo[k]), 1);
+		console.log(`  smoke box ${boxM3.toFixed(1)} m3 of the grid's ${grid.size().reduce((a, b) => a * b).toFixed(0)} m3`);
+		test.check(inBox && Math.abs(boxM3 - extent().reduce((a, b) => a * b)) < 1e-6, 'the smoke box holds every smoke cell, tightly');
 		const ext = extent();
 		const r = Math.cbrt(27 * 3 / (2 * Math.PI));
 		console.log(`  extent ${ext.map((v) => v.toFixed(2))}, hemisphere radius ${r.toFixed(2)} m`);
@@ -96,16 +101,29 @@ export async function runTests(scene) {
 		player.flying = true;
 		player.pos = [1, 0.2, 9];
 		player.lookAt([-3, 0.9, 5.2]);
-		scene.shoot();
-		await frames(8);
-		const alpha = await readAlpha(device, volume.color);
-		const at = (x, y) => alpha.data[Math.floor(y * alpha.h) * alpha.w + Math.floor(x * alpha.w)];
-		const cover = alpha.data.filter((a) => a > 0.5).length / alpha.data.length;
-		console.log(`smoke: centre alpha ${at(0.5, 0.5).toFixed(2)}, below it ${at(0.5, 0.6).toFixed(2)}, top ${at(0.5, 0.02).toFixed(2)}, ${(cover * 100).toFixed(0)} % of the screen`);
-		test.check(at(0.5, 0.6) > 0.9, 'the smoke is opaque');
-		test.check(at(0.5, 0.5) < 0.5, 'the bullet hole is see-through');
-		test.check(at(0.5, 0.02) === 0, 'no smoke in the sky');
-		test.check(cover > 0.05 && cover < 0.7, 'the smoke covers part of the view');
+		// The same view at each march resolution, through the smoke's box and through the whole grid.
+		const covers = {};
+		for (const [scale, tight] of [[2, true], [1, true], [4, true], [1, false]]) {
+			volume.setScale(scale);
+			volume.tight = tight;
+			scene.shoot();  // a fresh hole each time: the last one closes after 1 s
+			await frames(8);
+			const alpha = await readAlpha(device, volume.color);
+			const at = (x, y) => alpha.data[Math.floor(y * alpha.h) * alpha.w + Math.floor(x * alpha.w)];
+			const cover = alpha.data.filter((a) => a > 0.5).length / alpha.data.length;
+			const label = `march 1/${scale}, ${tight ? 'smoke box' : 'whole grid'}`;
+			covers[label] = cover;
+			console.log(`${label}: ${alpha.w}x${alpha.h}, centre alpha ${at(0.5, 0.5).toFixed(2)}, below it ${at(0.5, 0.6).toFixed(2)}, top ${at(0.5, 0.02).toFixed(2)}, ${(cover * 100).toFixed(1)} % of the screen`);
+			test.check(at(0.5, 0.6) > 0.9, `${label}: the smoke is opaque`);
+			test.check(at(0.5, 0.5) < 0.5, `${label}: the bullet hole is see-through`);
+			test.check(at(0.5, 0.02) === 0, `${label}: no smoke in the sky`);
+			test.check(cover > 0.05 && cover < 0.7, `${label}: the smoke covers part of the view`);
+		}
+		// The smoke's box cuts nothing off: the same smoke as marching the whole grid.
+		const gap = Math.abs(covers['march 1/1, smoke box'] - covers['march 1/1, whole grid']);
+		test.check(gap < 0.005, `the smoke box draws what the whole grid does (cover differs by ${(gap * 100).toFixed(2)} %)`);
+		volume.setScale(2);
+		volume.tight = true;
 		await frames(4);
 		scene.hud();
 	} catch (e) {

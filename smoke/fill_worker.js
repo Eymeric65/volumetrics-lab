@@ -46,12 +46,21 @@ export function fill({ seed, volume, solid: map, dims, origin, cell, edgeRange }
 
 	const rg = new Uint8Array(map.length * 2);
 	const arrivalScale = 255 / last;
+	// The smoke cells' bounds, in cells: the march only runs inside them (volume.js).
+	const lo = [nx, ny, nz], hi = [-1, -1, -1];
 	for (const i of order) {
 		const e = edge[i];
 		rg[i * 2] = e < 0 ? 255 : Math.floor(Math.min(e / edgeRange, 1) * 255);
 		rg[i * 2 + 1] = Math.floor(dist[i] * arrivalScale);
+		const c = [i % nx, Math.floor(i / nx) % ny, Math.floor(i / (nx * ny))];
+		for (let k = 0; k < 3; k++) {
+			if (c[k] < lo[k]) lo[k] = c[k];
+			if (c[k] > hi[k]) hi[k] = c[k];
+		}
 	}
-	return { arrival: dist, filled: order, maxArrival: last, sealed: order.length < budget, rg, ms: performance.now() - t0 };
+	// World bounds: the lowest cell's min corner to the highest cell's max corner. null: no smoke.
+	const box = order.length ? [lo.map((v, k) => origin[k] + v * cell), hi.map((v, k) => origin[k] + (v + 1) * cell)] : null;
+	return { arrival: dist, filled: order, maxArrival: last, sealed: order.length < budget, rg, box, ms: performance.now() - t0 };
 }
 
 // Fast marching (first-order eikonal): the distance from `seeds` through the cells where

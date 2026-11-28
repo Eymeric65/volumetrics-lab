@@ -6,19 +6,22 @@ import { makeNoise } from '../common/noise.js';
 import { add, scale, perspective, viewMatrix, multiply, invert } from '../common/math.js';
 import { Level, Player, BOXES, DOOR, PRESETS } from './level.js';
 import { SmokeGrid } from './grid.js';
-import { SmokeVolume } from './volume.js';
+import { SmokeVolume, SCALES } from './volume.js';
 import { runTests } from './test.js';
 import { keys } from '../common/i18n.js';
 
 const HELP = {
 	fr: `Clic droit / {KeyE} lancer   1-4 préréglages   {KeyR} relancer   {Minus} {Equal} budget (Maj x10)
 Clic gauche tirer   {KeyQ} HE   {KeyG} porte   {KeyB} voxels   {KeyX} rayons X   {KeyJ} jitter
+{KeyK} résolution du ray marching   {KeyO} boîte : la fumée / toute la grille
 {KeyF} voler (Espace / {KeyC})   {BracketLeft} {BracketRight} soleil   {KeyH} cacher   Échap souris`,
 	en: `RMB / {KeyE} throw   1-4 presets   {KeyR} rethrow   {Minus} {Equal} budget (Shift x10)
 LMB shoot   {KeyQ} HE   {KeyG} door   {KeyB} voxels   {KeyX} x-ray   {KeyJ} jitter
+{KeyK} march resolution   {KeyO} march box: the smoke / the whole grid
 {KeyF} fly (Space / {KeyC})   {BracketLeft} {BracketRight} sun   {KeyH} hide this   Esc mouse`,
 	ja: `右クリック / {KeyE} 投げる   1-4 プリセット   {KeyR} 投げ直す   {Minus} {Equal} 予算 (Shift で x10)
 左クリック 撃つ   {KeyQ} HE   {KeyG} ドア   {KeyB} ボクセル   {KeyX} 透視   {KeyJ} ジッター
+{KeyK} レイマーチの解像度   {KeyO} 範囲: 煙だけ / グリッド全体
 {KeyF} 飛行 (Space / {KeyC})   {BracketLeft} {BracketRight} 太陽   {KeyH} 隠す   Esc マウス`,
 };
 
@@ -44,6 +47,9 @@ const hsv = (h, s, v) => [5, 3, 1].map((n) => {
 	const k = (n + h * 6) % 6;
 	return v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
 });
+
+// 2 -> '1/2 res (1/4 of the rays)'.
+const marchRes = (s) => s === 1 ? 'full res' : `1/${s} res (1/${s * s} of the rays)`;
 
 class SmokeScene {
 	volumeM3 = 27;
@@ -189,6 +195,8 @@ class SmokeScene {
 		}
 		if (input.hit('KeyX')) this.xray = !this.xray;
 		if (input.hit('KeyJ')) this.volume.jitter = !this.volume.jitter;
+		if (input.hit('KeyK')) this.volume.setScale(SCALES[(SCALES.indexOf(this.volume.scale) + 1) % SCALES.length]);
+		if (input.hit('KeyO')) this.volume.tight = !this.volume.tight;
 		if (input.hit('Equal')) this.setVolume(this.volumeM3 + step);
 		if (input.hit('Minus')) this.setVolume(this.volumeM3 - step);
 		for (const key in PRESETS) if (input.hit(key)) this.throwAt(PRESETS[key]);
@@ -258,7 +266,7 @@ class SmokeScene {
 			`smoke ${g.usedM3().toFixed(2)} m³ (${g.filled.length} cells)${g.sealed ? '  SEALED: ran out of space' : ''}`,
 			`${this.bakeStats}   ${this.stats}`,
 			`door ${this.level.doorClosed ? 'closed' : 'open'}   voxels ${['off', 'smoke', 'smoke + map'][this.voxels]}   x-ray ${this.xray}   jitter ${this.volume.jitter}   ${this.app.fps.toFixed(0)} fps`,
-			`GPU ${this.app.timer.text()}`,
+			`march ${marchRes(this.volume.scale)}, box ${this.volume.tight ? 'the smoke' : 'the whole grid'}   GPU ${this.app.timer.text()}`,
 			'',
 			keys(HELP),
 		].join('\n'));
