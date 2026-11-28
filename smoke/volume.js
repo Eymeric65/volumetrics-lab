@@ -10,7 +10,9 @@ const BOX_MARGIN = 0.2 + 0.1;
 export const SCALES = [1, 2, 4];  // screen pixels per march texel, per axis
 
 export class SmokeVolume {
-	growTime = 1.5;
+	minGrowTime = 1.5;
+	growSpeed = 2.5;  // metres of path per second, on average: a long way round takes longer
+	growTime = 1.5;  // set by start()
 	lifetime = 18.0;
 	fadeTime = 2.0;
 	age = Infinity;
@@ -79,6 +81,7 @@ export class SmokeVolume {
 
 	// Call when a fill is ready: the smoke starts growing from its seed.
 	start() {
+		this.growTime = Math.max(this.minGrowTime, this.grid.maxArrival / this.growSpeed);
 		this.age = 0;
 		this.visible = true;
 		this.holes = [];

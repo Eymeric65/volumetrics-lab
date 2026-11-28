@@ -2,7 +2,7 @@
 // same boxes), and the debug voxels (unlit cubes, one instance per cell).
 #include "raymarch.wgsl"
 
-const MAX_BOXES = 24;
+const MAX_BOXES = 32;
 
 struct U {
 	view_proj: mat4x4f,
