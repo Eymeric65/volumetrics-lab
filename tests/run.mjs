@@ -3,6 +3,7 @@
 // Chrome's DevTools protocol.
 //
 //   node tests/run.mjs <scene dir> [out.png] [query]     e.g. node tests/run.mjs planet shot.png "shot=orbit"
+//   node tests/run.mjs tests/nogpu                       the site in a Chrome without WebGPU (WEBGPU=off: any page)
 //
 // The page is opened with ?test (plus the query). A scene in test mode logs "ok ..." / "FAIL ..."
 // lines and ends with "TEST DONE"; the run exits 1 on any FAIL, error or timeout.
@@ -14,7 +15,9 @@ import { tmpdir } from 'node:os';
 
 const root = resolve(import.meta.dirname, '..');
 const [scene = 'planet', shot, query = ''] = process.argv.slice(2);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wgsl': 'text/plain', '.css': 'text/css', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.wgsl': 'text/plain', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+// Without WebGPU: navigator.gpu is still there but gives no adapter, as in Chrome on Linux without its flag.
+const noWebGPU = process.env.WEBGPU === 'off' || scene.replace(/\/$/, '') === 'tests/nogpu';
 
 const server = createServer(async (req, res) => {
 	const path = join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
@@ -30,7 +33,7 @@ const port = server.address().port;
 
 const profile = await mkdtemp(join(tmpdir(), 'vl-chrome-'));
 const chrome = spawn('google-chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
-	'--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader',  // CPU WebGPU: headless, no GPU stress
+	...(noWebGPU ? ['--disable-gpu'] : ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader']),  // CPU WebGPU: headless, no GPU stress
 	 '--window-size=1280,720',
 	'--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((ok, fail) => {

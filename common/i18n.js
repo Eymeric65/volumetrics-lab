@@ -107,3 +107,24 @@ export function translatePage(texts, title) {
 	apply();
 	onLang(apply);
 }
+
+// ---- WebGPU ----
+
+// Whether this browser can really run the scenes: navigator.gpu is there in many browsers that
+// still give no adapter (Chrome on Linux without its flag, a blocklisted GPU).
+export async function webgpuWorks() {
+	if (!navigator.gpu) return false;
+	try {
+		return !!(await navigator.gpu.requestAdapter());
+	} catch {
+		return false;
+	}
+}
+
+// What to tell a visitor without it (HTML), on the home page and on a scene opened anyway.
+export const NO_WEBGPU = {
+	fr: '<b>WebGPU ne marche pas dans ce navigateur.</b> Les scènes ne peuvent donc pas démarrer. Essayez un Chrome ou un Edge récent, Safari 26+ ou un Firefox récent. Sous Linux, Chrome demande souvent d\'activer <code>chrome://flags/#enable-unsafe-webgpu</code>.',
+	en: '<b>WebGPU doesn\'t work in this browser.</b> So the scenes can\'t start. Try a recent Chrome or Edge, Safari 26+ or a recent Firefox. On Linux, Chrome often needs <code>chrome://flags/#enable-unsafe-webgpu</code> turned on.',
+	ja: '<b>このブラウザでは WebGPU が動きません。</b>そのためシーンを起動できません。最新の Chrome か Edge、Safari 26 以降、または最新の Firefox を試してください。Linux の Chrome では <code>chrome://flags/#enable-unsafe-webgpu</code> を有効にする必要があることが多いです。',
+};
+export const BACK_TO_LAB = { fr: '← Retour au labo', en: '← Back to the lab', ja: '← ラボに戻る' };

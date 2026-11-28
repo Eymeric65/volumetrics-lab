@@ -13,6 +13,7 @@ Test scenes for a video on volumetric effects, in raw WebGPU (no engine, no buil
 python3 -m http.server                       # then http://localhost:8000/
 node tests/run.mjs planet shot.png           # a scene's checks in headless Chrome, plus a screenshot
 node tests/run.mjs tests/common              # the shared code's checks
+node tests/run.mjs tests/nogpu               # the site in a Chrome without WebGPU: warned, no way in, a way back
 ```
 
 Needs a browser with WebGPU (Chrome, Edge, Safari 26+, a recent Firefox). In every scene H hides

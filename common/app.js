@@ -10,18 +10,8 @@
 // screenshot, and only one frame is in flight (offscreen, nothing else paces the loop).
 import { initGPU, fitCanvas, Timer } from './gpu.js';
 import { Input } from './input.js';
-import { t, switcher, onLang } from './i18n.js';
+import { t, switcher, onLang, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
 
-const NO_ADAPTER = {
-	fr: 'Pas d\'adaptateur WebGPU.',
-	en: 'No WebGPU adapter.',
-	ja: 'WebGPU アダプターが見つかりません。',
-};
-const NO_WEBGPU = {
-	fr: 'Ce navigateur n\'a pas WebGPU (Chrome, Edge, Safari 26+ ou un Firefox récent).',
-	en: 'This browser has no WebGPU (Chrome, Edge, Safari 26+ or a recent Firefox).',
-	ja: 'このブラウザには WebGPU がありません（Chrome、Edge、Safari 26 以降、または最新の Firefox）。',
-};
 const BACK = { fr: 'Labo', en: 'Lab', ja: 'ラボ' };
 
 export async function start(Scene) {
@@ -34,13 +24,11 @@ export async function start(Scene) {
 	try {
 		gpu = await initGPU(canvas);
 	} catch (e) {
-		const message = !navigator.gpu ? t(NO_WEBGPU) : e.message === 'No WebGPU adapter.' ? t(NO_ADAPTER) : e.message;
-		const div = document.createElement('div');
-		div.id = 'error';
-		div.textContent = message;
-		document.body.append(div);
-		console.log('FAIL ' + e.message);
-		test.done();
+		showError(e);
+		if (params.has('test')) {  // a scene's test can't run without a device
+			test.check(false, e.message);
+			test.done();
+		}
 		return;
 	}
 	fitCanvas(canvas);
@@ -106,6 +94,23 @@ class Test {
 		console.log(this.failures ? `${this.failures} FAILED` : 'ALL PASSED');
 		console.log('TEST DONE');
 	}
+}
+
+// No WebGPU (or no device): why, and a way back to the lab. Under the top right corner, which
+// stays clickable.
+function showError(e) {
+	const missing = !navigator.gpu || e.message === 'No WebGPU adapter.';
+	const box = document.createElement('div');
+	box.id = 'error';
+	box.innerHTML = '<div class="panel"><span class="logo"></span><p class="why"></p><p class="detail"></p><a class="button" href="../"></a></div>';
+	const draw = () => {
+		box.querySelector('.why').innerHTML = missing ? t(NO_WEBGPU) : '';
+		box.querySelector('.detail').textContent = missing ? '' : e.message;
+		box.querySelector('.button').textContent = t(BACK_TO_LAB);
+	};
+	draw();
+	onLang(draw);
+	document.body.append(box);
 }
 
 // Top right: the way back to the lab and the language switcher (none with ?clean).
