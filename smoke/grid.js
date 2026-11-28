@@ -12,6 +12,7 @@ export class SmokeGrid {
 	arrival = new Float32Array(0);  // path length in metres from the seed, -1 where there is no smoke
 	filled = new Int32Array(0);  // smoke cells in fill order
 	maxArrival = 0;
+	box = null;  // [min, max] world corners of the smoke cells, null when there are none
 	sealed = false;  // the fill ran out of space before the budget was spent
 	fillMs = 0;
 
@@ -119,6 +120,7 @@ export class SmokeGrid {
 		this.arrival = r.arrival;
 		this.filled = r.filled;
 		this.maxArrival = r.maxArrival;
+		this.box = r.box;
 		this.sealed = r.sealed;
 		this.fillMs = r.ms;
 		const [nx, ny] = this.dims;

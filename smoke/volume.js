@@ -1,9 +1,13 @@
-// Draws a SmokeGrid (port of smoke/smoke_volume.gd): smoke.wgsl's march over the whole screen,
-// then its resolve over the level, plus the smoke's life (grows out in `growTime`, lasts
-// `lifetime`, fades in `fadeTime`) and the holes.
+// Draws a SmokeGrid (port of smoke/smoke_volume.gd): smoke.wgsl's march over the screen at 1/scale
+// resolution, then its resolve (upsample, temporal blend) over the level, plus the smoke's life
+// (grows out in `growTime`, lasts `lifetime`, fades in `fadeTime`) and the holes.
 import { shader, Uniforms, bindGroup, sampler } from '../common/gpu.js';
 
 const MAX_HOLES = 16;  // smoke.wgsl's MAX_HOLES
+// How far past its cells the smoke can show: smoke.wgsl's WARP (the noise moves the lookup up to
+// 0.2 m) plus one cell for the trilinear blend.
+const BOX_MARGIN = 0.2 + 0.1;
+export const SCALES = [1, 2, 4];  // screen pixels per march texel, per axis
 
 export class SmokeVolume {
 	growTime = 1.5;
@@ -13,13 +17,15 @@ export class SmokeVolume {
 	clock = 0;
 	visible = false;
 	jitter = true;
+	tight = true;  // march the smoke's bounds; false: the whole grid (the cost before)
+	scale = 2;  // half resolution per axis: a quarter of the rays
 	holes = [];
 	frame = 0;
 
 	constructor(app, grid) {
 		this.app = app;
 		this.grid = grid;
-		this.u = new Uniforms(app.device, 50, 'smoke');
+		this.u = new Uniforms(app.device, 52, 'smoke');
 	}
 
 	async init(noise, screenFormat) {
@@ -30,7 +36,7 @@ export class SmokeVolume {
 			vertex: { module, entryPoint: 'vs_fullscreen' },
 			fragment: { module, entryPoint: entry, targets },
 		});
-		this.march = pipeline('fs_march', [{ format: 'rgba16float' }, { format: 'r32float' }]);
+		this.march = pipeline('fs_march', [{ format: 'rgba16float' }, { format: 'rg32float' }]);
 		const premul = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
 		this.resolve = pipeline('fs_resolve', [{ format: screenFormat, blend: { color: premul, alpha: premul } }, { format: 'rgba16float' }]);
 		this.noise = noise;
@@ -38,19 +44,37 @@ export class SmokeVolume {
 		this.repeated = sampler(device, { repeat: true });
 	}
 
-	// The per-pixel targets, remade with the canvas size (and the level's depth buffer).
+	// The targets, remade with the canvas size (and the level's depth buffer) or the scale. The march
+	// targets are 1/scale of the screen per axis; the history stays at full resolution.
 	resize(w, h, depth) {
 		const device = this.app.device;
-		const target = (format) => device.createTexture({ size: [w, h], format,
+		this.size = [w, h, depth];
+		const target = (format, tw = w, th = h) => device.createTexture({ size: [tw, th], format,
 			usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
-		this.color = target('rgba16float');
-		this.dist = target('r32float');
+		const lw = Math.ceil(w / this.scale), lh = Math.ceil(h / this.scale);
+		for (const t of [this.color, this.dist, ...(this.history ?? [])]) t?.destroy();
+		this.color = target('rgba16float', lw, lh);
+		this.dist = target('rg32float', lw, lh);
 		this.history = [target('rgba16float'), target('rgba16float')];
 		this.marchGroup = bindGroup(device, this.march, [this.u.buffer, this.grid.texture, this.noise, this.clamped, this.repeated, depth]);
 		// Group k writes history[k] and reads the other one.
 		this.resolveGroups = [1, 0].map((k) => bindGroup(device, this.resolve,
-			[this.u.buffer, null, null, this.clamped, null, null, this.color, this.dist, this.history[k]]));
+			[this.u.buffer, null, null, this.clamped, null, depth, this.color, this.dist, this.history[k]]));
 		this.historyValid = false;
+	}
+
+	setScale(s) {
+		this.scale = s;
+		if (this.size) this.resize(...this.size);
+	}
+
+	// The box the rays march through: the smoke's cells plus the margin, or the whole grid.
+	marchBox() {
+		const g = this.grid;
+		const gridMax = g.origin.map((v, k) => v + g.size()[k]);
+		if (!this.tight || !g.box) return [g.origin, gridMax];
+		return [g.box[0].map((v, k) => Math.max(v - BOX_MARGIN, g.origin[k])),
+			g.box[1].map((v, k) => Math.min(v + BOX_MARGIN, gridMax[k]))];
 	}
 
 	// Call when a fill is ready: the smoke starts growing from its seed.
@@ -85,6 +109,7 @@ export class SmokeVolume {
 		const x = Math.min(this.age / this.growTime, 1);
 		const grow = 1 - (1 - x) ** 3;  // fast burst, slow settle
 		const maxArrival = Math.max(grid.maxArrival, grid.cell);
+		const [boxMin, boxMax] = this.marchBox();
 		u.set(0, view.invViewProj);
 		u.set(4, this.prevViewProj ?? view.viewProj);
 		u.set(8, [...view.eye, this.clock]);
@@ -98,6 +123,8 @@ export class SmokeVolume {
 			u.set(30 + i, [...h.b, h.regrow]);
 			u.data[46 * 4 + i] = h.made;
 		});
+		u.set(50, [...boxMin, this.scale]);
+		u.set(51, [...boxMax, 0]);
 		u.upload();
 
 		const timer = this.app.timer;

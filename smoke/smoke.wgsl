@@ -1,6 +1,7 @@
 // The smoke (port of smoke/smoke.gdshader): a full-screen pass ray-marching the grid's 3D texture
-// up to the opaque scene (the level's depth buffer), then a resolve pass that blends it with
-// last frame's result (Godot had TAA for that) and composites it over the level.
+// up to the opaque scene (the level's depth buffer), at 1/scale of the screen's resolution and only
+// through the smoke's bounds; then a resolve pass at full resolution that upsamples it, blends it
+// with last frame's result (Godot had TAA for that) and composites it over the level.
 #include "raymarch.wgsl"
 
 const MAX_HOLES = 16;
@@ -18,6 +19,10 @@ struct U {
 	hole_a: array<vec4f, MAX_HOLES>,  // xyz start, w radius
 	hole_b: array<vec4f, MAX_HOLES>,  // xyz end, w seconds to grow back
 	hole_made: array<vec4f, 4>,  // `now` when made, four per row
+	// The box the rays march through: the smoke's cells plus what the warp can move (volume.js), or
+	// the whole grid. box_min.w: the march's scale, screen pixels per march texel per axis.
+	box_min: vec4f,
+	box_max: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -109,19 +114,30 @@ fn vs_fullscreen(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 
 struct March {
 	@location(0) color: vec4f,  // premultiplied light, alpha
-	@location(1) dist: f32,  // where the smoke is along the ray (its mean depth), for the resolve
+	// x: where the smoke is along the ray (its mean depth), for the reprojection. y: the scene's
+	// distance this ray marched up to, for the upsample.
+	@location(1) dist: vec2f,
+}
+
+// The screen position (pixels, full resolution) a march texel stands for: the centre of the
+// scale × scale pixels it covers.
+fn march_centre(texel: vec2f, full: vec2f) -> vec2f {
+	let s = u.box_min.w;
+	return min(texel * s + 0.5 * s, full - 0.5);
 }
 
 @fragment
 fn fs_march(@builtin(position) frag: vec4f) -> March {
-	let uv = frag.xy / vec2f(textureDimensions(depth_tex));
+	let full = vec2f(textureDimensions(depth_tex));
+	let centre = march_centre(floor(frag.xy), full);
+	let uv = centre / full;
 	let origin = u.camera.xyz;
 	let dir = normalize(unproject(uv, 1.0, u.inv_view_proj) - origin);
-	let scene = length(unproject(uv, textureLoad(depth_tex, vec2i(frag.xy), 0), u.inv_view_proj) - origin);
-	let box = ray_box(origin, dir, u.grid_min.xyz, u.grid_min.xyz + u.grid_size.xyz);
+	let scene = length(unproject(uv, textureLoad(depth_tex, vec2i(centre), 0), u.inv_view_proj) - origin);
+	let box = ray_box(origin, dir, u.box_min.xyz, u.box_max.xyz);
 	let t_end = min(box.y, scene);
 	var t = max(box.x, 0.0);
-	var out = March(vec4f(0.0), scene);
+	var out = March(vec4f(0.0), vec2f(scene));
 	if (t_end <= t) {
 		return out;
 	}
@@ -152,9 +168,50 @@ fn fs_march(@builtin(position) frag: vec4f) -> March {
 	}
 	out.color = vec4f(light, 1.0 - transmittance);
 	if (out.color.a > 0.001) {
-		out.dist = dist_sum / out.color.a;
+		out.dist.x = dist_sum / out.color.a;
 	}
 	return out;
+}
+
+struct Upsampled {
+	color: vec4f,
+	dist: f32,
+}
+
+// The march's result at this screen pixel (nearest-depth upsampling). The 2×2 march texels around
+// it are blended bilinearly when each marched up to about this pixel's own depth. At a wall's edge
+// they don't: there the texel whose depth is nearest to this pixel's is taken alone, so a wall
+// doesn't get the smoke seen past its edge, nor the floor behind it lose the smoke in front.
+fn upsample(frag: vec2f, scene: f32) -> Upsampled {
+	let s = u.box_min.w;
+	let low = vec2i(textureDimensions(march_tex));
+	let lc = frag / s - 0.5;  // in march texels, 0 at the first texel's centre
+	let base = vec2i(floor(lc));
+	let f = lc - floor(lc);
+	var blend = Upsampled(vec4f(0.0), 0.0);
+	var nearest = blend;
+	var best = 1e30;
+	var edge = false;
+	let tolerance = 0.05 * scene + 0.05;
+	for (var k = 0; k < 4; k++) {
+		let o = vec2i(k & 1, k >> 1);
+		let texel = clamp(base + o, vec2i(0), low - 1);
+		let c = textureLoad(march_tex, texel, 0);
+		let d = textureLoad(dist_tex, texel, 0).xy;
+		let w = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1);
+		blend.color += w * c;
+		blend.dist += w * d.x;
+		let miss = abs(d.y - scene);
+		edge = edge || miss > tolerance;
+		if (miss < best) {
+			best = miss;
+			nearest = Upsampled(c, d.x);
+		}
+	}
+	if (edge) {
+		return nearest;
+	}
+	return blend;
 }
 
 struct Resolve {
@@ -167,21 +224,26 @@ struct Resolve {
 // ghost), mixed with this frame at BLEND.
 @fragment
 fn fs_resolve(@builtin(position) frag: vec4f) -> Resolve {
-	let size = vec2i(textureDimensions(march_tex));
-	let px = vec2i(frag.xy);
-	let cur = textureLoad(march_tex, px, 0);
+	let full = vec2f(textureDimensions(depth_tex));
+	let low = vec2i(textureDimensions(march_tex));
+	let uv = frag.xy / full;
+	let origin = u.camera.xyz;
+	let dir = normalize(unproject(uv, 1.0, u.inv_view_proj) - origin);
+	let scene = length(unproject(uv, textureLoad(depth_tex, vec2i(frag.xy), 0), u.inv_view_proj) - origin);
+	let up = upsample(frag.xy, scene);
+	let cur = up.color;
+	// The clamp's neighbourhood: the 3×3 march texels around this pixel's.
+	let px = clamp(vec2i(floor(frag.xy / u.box_min.w)), vec2i(0), low - 1);
 	var lo = cur;
 	var hi = cur;
 	for (var k = 0; k < 9; k++) {
-		let s = textureLoad(march_tex, clamp(px + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), size - 1), 0);
+		let s = textureLoad(march_tex, clamp(px + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), low - 1), 0);
 		lo = min(lo, s);
 		hi = max(hi, s);
 	}
 	var c = cur;
 	if (u.misc.w > 0.0) {
-		let uv = frag.xy / vec2f(size);
-		let origin = u.camera.xyz;
-		let p = origin + normalize(unproject(uv, 1.0, u.inv_view_proj) - origin) * textureLoad(dist_tex, px, 0).r;
+		let p = origin + dir * up.dist;
 		let prev = u.prev_view_proj * vec4f(p, 1.0);
 		let puv = vec2f(prev.x, -prev.y) / prev.w * 0.5 + 0.5;
 		if (prev.w > 0.0 && all(puv >= vec2f(0.0)) && all(puv <= vec2f(1.0))) {
