@@ -11,7 +11,7 @@ import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT } from './sim.js';
 const LAYER_STEPS = [16, 4, 1];
 const HELP = `WASD move, Shift run, Space jump, Q / Ctrl dash
 LMB slash, RMB wave attack, 1 2 3 tiny / medium / long stick
-T sim on the ground, L sheets 16 / 4 / 1, K wireframe, H hide, Esc mouse`;
+T sim on the ground, L sheets 16 / 4 / 1, K wireframe, O obstacles in the sim, H hide, Esc mouse`;
 const NEAR = 0.05;
 const FAR = 400;
 const SHEET_N = 193;  // fog.wgsl's N: 48 m at 0.25 m
@@ -44,6 +44,7 @@ class FogScene {
 		this.hero.place([0, this.world.heightAt(0, 3) + 0.2, 3]);
 		this.sim = new FluidSim(device);
 		await this.sim.init();
+		this.sim.setObstacles(this.world.trunks, this.world.stones);
 		this.showLayers(this.layerCount);
 		this.follow();
 
@@ -53,7 +54,7 @@ class FogScene {
 		const [scene, fog] = await Promise.all([shader(device, 'scene.wgsl'), shader(device, 'fog.wgsl')]);
 		const opaque = { depthWrite: true, depthCompare: 'less' };
 		this.skyDraw = new Draw(device, scene, 'full_vs', 'sky_fs', { depthWrite: false, depthCompare: 'always', lines: false }).bind([this.frame.buffer]);
-		this.floorDraw = new Draw(device, scene, 'floor_vs', 'floor_fs', opaque).bind(this.shared);
+		this.floorDraw = new Draw(device, scene, 'floor_vs', 'floor_fs', opaque).bind([...this.shared, null, null, this.sim.solid]);
 		this.litDraw = new Draw(device, scene, 'lit_vs', 'lit_fs', { ...opaque, buffers: LIT }).bind([this.frame.buffer]);
 		this.sheetDraw = new Draw(device, fog, 'vs', 'fs', { depthWrite: false, depthCompare: 'less', blend: BLEND });
 		this.postDraw = new Draw(device, scene, 'full_vs', 'post_fs', { depth: false, lines: false, format: this.app.gpu.format });
@@ -98,6 +99,7 @@ class FogScene {
 		if (input.hit('KeyT')) this.simView = !this.simView;
 		if (input.hit('KeyL')) this.showLayers(LAYER_STEPS[(LAYER_STEPS.indexOf(this.shown) + 1) % LAYER_STEPS.length]);
 		if (input.hit('KeyK')) this.wire = !this.wire;
+		if (input.hit('KeyO')) this.sim.obstaclesOn = !this.sim.obstaclesOn;
 		hero.update(dt, (code) => input.key(code));
 		this.sim.step(dt, hero.pos, hero.splats, this.app.timer);
 		this.follow();
@@ -183,7 +185,8 @@ class FogScene {
 	hud() {
 		const h = this.hero, s = this.sim;
 		this.app.hud(`${Math.round(this.app.fps)} fps   stick ${h.stickName} (${h.stickLength.toFixed(1)} m)   ${this.shown} sheets   ` +
-			`sim ${s.cells}² × ${s.cell.toFixed(3)} m   ${h.splats.length} splats\n${this.app.timer.text()}\n${HELP}`);
+			`sim ${s.cells}² × ${s.cell.toFixed(3)} m   ${h.splats.length} splats   ` +
+			`obstacles ${s.obstaclesOn ? s.obstacleCount : 'off'}\n${this.app.timer.text()}\n${HELP}`);
 	}
 
 	// tests/test_fog.gd's schedule (frames at 60 fps), then the sim's state read back.
@@ -262,7 +265,44 @@ class FogScene {
 					farSpeed = Math.max(farSpeed, Math.hypot(s[0], s[1]));
 				}
 		test.check(Math.abs(far - 1) < 0.05 && farSpeed < 0.5, `far field still (density ${far.toFixed(3)}, speed ${farSpeed.toFixed(2)} m/s)`);
+		await this._checkObstacles(cellAt, origin);
 		read.unmap();
+	}
+
+	// The trunks and stones in the sim: solid cells where the CPU puts them, still and full inside,
+	// and no flow into them from the cells beside.
+	async _checkObstacles(cellAt, origin) {
+		const { device, test } = this.app, sim = this.sim, n = sim.cells;
+		const read = device.createBuffer({ size: n * n * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+		const encoder = device.createCommandEncoder();
+		encoder.copyTextureToBuffer({ texture: sim.solid }, { buffer: read, bytesPerRow: n * 4 }, [n, n]);
+		device.queue.submit([encoder.finish()]);
+		await read.mapAsync(GPUMapMode.READ);
+		const dist = new Float32Array(read.getMappedRange()).slice();
+		read.unmap();
+		const solid = (i, j) => i >= 0 && j >= 0 && i < n && j < n && dist[j * n + i] < 0;
+		const inGrid = this.world.stones.filter((st) => {
+			const i = Math.floor(st.x / sim.cell) - origin[0], j = Math.floor(st.z / sim.cell) - origin[1];
+			return i >= 4 && j >= 4 && i < n - 4 && j < n - 4;
+		});
+		const hit = inGrid.filter((st) => solid(Math.floor(st.x / sim.cell) - origin[0], Math.floor(st.z / sim.cell) - origin[1]));
+		test.check(inGrid.length > 0 && hit.length === inGrid.length, `the stones in the sim are solid (${hit.length} / ${inGrid.length}, ${sim.obstacleCount} obstacles sent)`);
+		let cells = 0, still = 0, full = 0, inward = 0, beside = 0;
+		for (let j = 0; j < n; j++)
+			for (let i = 0; i < n; i++) {
+				const s = cellAt(i, j);
+				if (solid(i, j)) {
+					cells++;
+					if (Math.hypot(s[0], s[1]) < 1e-3) still++;
+					if (Math.abs(s[2] - 1) < 1e-2) full++;
+					continue;
+				}
+				const into = Math.max(solid(i + 1, j) ? s[0] : 0, solid(i - 1, j) ? -s[0] : 0, solid(i, j + 1) ? s[1] : 0, solid(i, j - 1) ? -s[1] : 0);
+				if (solid(i + 1, j) || solid(i - 1, j) || solid(i, j + 1) || solid(i, j - 1)) beside++;
+				inward = Math.max(inward, into);
+			}
+		test.check(cells > 0 && still === cells && full === cells, `obstacle cells still and full of fog (${still}, ${full} of ${cells})`);
+		test.check(beside > 0 && inward < 1e-3, `no flow into the obstacles (${beside} cells beside them, at most ${inward.toFixed(4)} m/s inward)`);
 	}
 
 	_checkMapping() {

@@ -4,6 +4,7 @@
 #include "pattern.wgsl"
 
 @group(0) @binding(5) var hdr: texture_2d<f32>;
+@group(0) @binding(6) var solid_tex: texture_2d<f32>;  // the sim's obstacles, distance in m (< 0 inside)
 
 struct Full {
 	@builtin(position) pos: vec4f,
@@ -52,6 +53,10 @@ fn floor_fs(v: Floor) -> @location(0) vec4f {
 		let s = textureSampleLevel(sim_tex, smp, uv, 0.0);
 		let vel = clamp(s.xy / 5.0, vec2f(-1.0), vec2f(1.0));  // 5 m/s at full colour
 		var color = vec3f(0.5 + 0.5 * vel.x, 0.75 * clamp(s.z, 0.0, 1.3), 0.5 + 0.5 * vel.y);
+		let size = vec2f(textureDimensions(solid_tex));
+		if (textureLoad(solid_tex, vec2i(clamp(uv * size, vec2f(0.0), size - 1.0)), 0).r < 0.0) {
+			color = vec3f(0.05);  // a trunk or a stone: a wall for the sim
+		}
 		color *= mix(0.8, 1.0, clamp(min(g.x, g.y) - 0.5, 0.0, 1.0));
 		return vec4f(color, 1.0);  // unshaded, linear as Godot's ALBEDO
 	}
