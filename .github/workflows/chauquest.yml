@@ -1,0 +1,33 @@
+# Checks chauquest.json, the file eymeric.me reads to show this lab as a Chauquest dossier
+# (its article in dossier/, its experiments, what gets copied to the site).
+# Validated against the schema the site publishes; if that schema isn't reachable, it says so
+# and doesn't fail the build. It also checks that every file the manifest points to exists.
+name: chauquest
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+jobs:
+  manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Files the manifest points to exist
+        run: |
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("chauquest.json", "utf8"));
+            const paths = [...Object.values(m.article ?? {}), ...(m.publish ?? []), m.cover,
+              ...(m.items ?? []).flatMap((i) => [i.path, i.thumb])].filter(Boolean);
+            const missing = paths.filter((p) => !fs.existsSync(p));
+            if (missing.length) { console.error("missing:", missing.join(", ")); process.exit(1); }
+            console.log(`${paths.length} paths OK`);
+          '
+      - name: Valid against the published schema
+        run: |
+          if curl -fsSL https://eymeric.me/schemas/chauquest/v1.json -o /tmp/schema.json; then
+            npx --yes ajv-cli@5 validate --spec=draft2020 --strict=false -s /tmp/schema.json -d chauquest.json
+          else
+            echo "::warning::schema not reachable yet, skipped"
+          fi
