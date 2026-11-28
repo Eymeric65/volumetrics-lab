@@ -1,6 +1,6 @@
 // Test mode (node tests/run.mjs smoke): the checks of tests/test_smoke_fill.gd and
 // test_smoke_scene.gd, then a smoke thrown in the yard, drawn and read back.
-import { ROOM_MIN, ROOM_MAX, DOOR, PRESETS } from './level.js';
+import { ROOM_MIN, ROOM_MAX, DOOR, PRESETS, PRESET_VIA, TUNNEL_EXIT } from './level.js';
 
 export async function runTests(scene) {
 	const { test, device } = scene.app;
@@ -69,6 +69,29 @@ export async function runTests(scene) {
 		test.check(outside([[-2, 0, -7], [6, 2.5, -5.5]]) === 0, 'stays in the corridor');
 		test.check(extent()[0] > 4.5, 'runs along it (> 4.5 m)');
 
+		// The bunker: the 1 m³ chamber, the one-cell tunnel (14 cells south, 20 east, one shared at
+		// the turn), and everything else blooms past the block's east face (x -4).
+		fill('bunker, 27 m3', PRESETS.Digit5, 27);
+		const cs = centers();
+		const chamber = cs.filter((p) => p[0] > -6.5 && p[0] < -5.5 && p[2] > -3 && p[2] < -2 && p[1] < 1).length;
+		const tunnel = cs.filter((p) => p[0] > -6 && p[0] < -4 && p[2] > -2 && p[2] < -0.6 && p[1] < 0.1).length;
+		const east = cs.filter((p) => p[0] > -4).length;
+		const exit = grid.arrival[grid.index([-0.05, 0, 0].map((d, k) => Math.floor((TUNNEL_EXIT[k] + d - grid.origin[k]) / grid.cell)))];  // the last tunnel cell
+		// The bloom: every cell outside the chamber and the tunnel. Some of it wraps round the block.
+		const bloom = [...grid.filled].filter((i) => {
+			const p = grid.cellCenter(grid.coords(i));
+			const inChamber = p[0] > -6.5 && p[0] < -5.5 && p[2] > -3 && p[2] < -2 && p[1] < 1;
+			const inTunnel = p[0] > -6 && p[0] < -4 && p[2] > -2 && p[2] < -0.6 && p[1] < 0.1;
+			return !inChamber && !inTunnel;
+		});
+		const early = bloom.filter((i) => grid.arrival[i] < exit).length;
+		console.log(`  chamber ${chamber}, tunnel ${tunnel}, bloom ${bloom.length} cells (${east} east of the block), arrival at the tunnel's exit ${exit.toFixed(2)} m, max ${grid.maxArrival.toFixed(2)} m`);
+		test.check(chamber === 1000, 'bunker: fills the 1 m³ chamber');
+		test.check(tunnel === 33, 'bunker: fills the tunnel, one cell wide, round the turn');
+		test.check(exit > 3.5, 'bunker: the smoke reaches the exit the long way, through the tunnel');
+		test.check(bloom.length === 27000 - 1033 && early === 0, 'bunker: no leak, all the rest came out of the tunnel');
+		test.check(east > 15000, 'bunker: most of it blooms in front of the exit');
+
 		// --- test_smoke_scene.gd: every preset, the worker, a shot, an HE, the door, the voxel views.
 		for (const p of Object.values(PRESETS)) {
 			grid.fillNow(p, scene.volumeM3);
@@ -93,9 +116,28 @@ export async function runTests(scene) {
 		console.log(`worker fills done (${scene.readyCount} fills), last: ${scene.stats}, ${grid.usedM3().toFixed(2)} m3`);
 		test.check(!grid.busy() && Math.abs(grid.usedM3() - 60) < 1e-6, 'worker: the last request wins, the yard at 60 m3');
 
+		// A thrown grenade into the bunker: the smoke starts when it lands, not when the fill is done.
+		const starts = [];
+		const start = volume.start;
+		volume.start = function () {
+			starts.push(scene.grenade === null);
+			start.call(this);
+		};
+		scene.throwGrenade(PRESETS.Digit5, PRESET_VIA.Digit5);
+		let flight = 0;
+		for (let i = 0; (scene.grenade || grid.busy()) && i < 600; i++) {
+			await frames(1);
+			if (scene.grenade) flight++;
+		}
+		volume.start = start;
+		console.log(`thrown grenade: ${flight} frames in flight, smoke started ${starts.length} time(s), grow time ${volume.growTime.toFixed(2)} s, visible ${volume.visible}, ${grid.filled.length} cells, box max x ${grid.box?.[1][0].toFixed(2)}`);
+		test.check(flight > 1 && starts.length === 1 && starts[0], 'throw: the grenade flies, and the smoke starts once, on landing');
+		test.check(volume.visible && grid.filled.length === Math.round(scene.volumeM3 / grid.cell ** 3) && grid.box[1][0] > -3, 'throw: the bunker smoke, bloomed past the tunnel');
+
 		// --- A smoke in the yard, grown, a bullet shot through its middle.
 		scene.voxels = 0;
-		scene.setVolume(27);
+		scene.volumeM3 = 27;
+		scene.throwAt(PRESETS.Digit2);
 		for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
 		volume.age = volume.growTime;  // skip the 1.5 s of growth (90 slow frames)
 		player.flying = true;
@@ -125,6 +167,18 @@ export async function runTests(scene) {
 		volume.setScale(2);
 		volume.tight = true;
 		await frames(4);
+		// TEMP view of the bunker
+		volume.holes = [];
+		scene.volumeM3 = 27;
+		scene.throwAt(PRESETS.Digit5);
+		for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
+		volume.age = volume.growTime * (Number(new URLSearchParams(location.search).get('grow') ?? 1));
+		scene.xray = new URLSearchParams(location.search).has('xray');
+		player.pos = [1.5, 0.6, 3.6];
+		player.lookAt([-4.6, 0.4, -1.2]);
+		await frames(6);
+		volume.age = volume.growTime * (Number(new URLSearchParams(location.search).get('grow') ?? 1));
+		volume.clock = 0; await frames(1);
 		scene.hud();
 	} catch (e) {
 		test.check(false, 'exception ' + (e.stack ?? e));

@@ -33,8 +33,8 @@ Controls are on screen:
 | Key | |
 |---|---|
 | click | capture the mouse (Esc releases it) |
-| RMB / E | throw where you look |
-| 1 2 3 4 | sealed room (27 m³ = the cube), yard, corridor, doorway |
+| RMB / E | throw where you look: the grenade flies, the smoke starts where it lands |
+| 1 2 3 4 5 | sealed room (27 m³ = the cube), yard, corridor, doorway, bunker |
 | R | rethrow |
 | - / = | budget ∓1 m³ (shift: 10), rethrows |
 | LMB / Q | bullet (0.3 m, 2 s) / HE (4.5 m, 4 s): carved, grows back |
@@ -45,3 +45,12 @@ Controls are on screen:
 | WASD Space Shift | walk, jump, run |
 | F | fly (Space / C up and down) |
 | [ ] / H | turn the sun, hide the HUD |
+
+## The bunker (preset 5)
+
+A 1 m³ concrete chamber whose only way out is a tunnel one cell wide and tall (0.1 m), 1.4 m
+south along the ground, a 90° turn, then 2 m east out of the block. The grenade drops in through a
+hatch in the roof, which shuts behind it (the fill always sees it shut). The chamber fills, the
+smoke squeezes through the tunnel and blooms on the far side, 3.8 m of path from where it landed.
+X (x-ray) shows the tunnel, B its cells. A smoke grows at 2.5 m of path per second, 1.5 s at
+least, so a long way round takes longer (the bunker: 2.6 s).

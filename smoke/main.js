@@ -3,23 +3,23 @@
 import { start } from '../common/app.js';
 import { shader, Uniforms, bindGroup } from '../common/gpu.js';
 import { makeNoise } from '../common/noise.js';
-import { add, scale, perspective, viewMatrix, multiply, invert } from '../common/math.js';
-import { Level, Player, BOXES, DOOR, PRESETS } from './level.js';
+import { add, sub, scale, length, perspective, viewMatrix, multiply, invert } from '../common/math.js';
+import { Level, Player, BOXES, HATCH, DOOR, PRESETS, PRESET_VIA } from './level.js';
 import { SmokeGrid } from './grid.js';
 import { SmokeVolume, SCALES } from './volume.js';
 import { runTests } from './test.js';
 import { keys } from '../common/i18n.js';
 
 const HELP = {
-	fr: `Clic droit / {KeyE} lancer   1-4 préréglages   {KeyR} relancer   {Minus} {Equal} budget (Maj x10)
+	fr: `Clic droit / {KeyE} lancer   1-5 préréglages   {KeyR} relancer   {Minus} {Equal} budget (Maj x10)
 Clic gauche tirer   {KeyQ} HE   {KeyG} porte   {KeyB} voxels   {KeyX} rayons X   {KeyJ} jitter
 {KeyK} résolution du ray marching   {KeyO} boîte : la fumée / toute la grille
 {KeyF} voler (Espace / {KeyC})   {BracketLeft} {BracketRight} soleil   {KeyH} cacher   Échap souris`,
-	en: `RMB / {KeyE} throw   1-4 presets   {KeyR} rethrow   {Minus} {Equal} budget (Shift x10)
+	en: `RMB / {KeyE} throw   1-5 presets   {KeyR} rethrow   {Minus} {Equal} budget (Shift x10)
 LMB shoot   {KeyQ} HE   {KeyG} door   {KeyB} voxels   {KeyX} x-ray   {KeyJ} jitter
 {KeyK} march resolution   {KeyO} march box: the smoke / the whole grid
 {KeyF} fly (Space / {KeyC})   {BracketLeft} {BracketRight} sun   {KeyH} hide this   Esc mouse`,
-	ja: `右クリック / {KeyE} 投げる   1-4 プリセット   {KeyR} 投げ直す   {Minus} {Equal} 予算 (Shift で x10)
+	ja: `右クリック / {KeyE} 投げる   1-5 プリセット   {KeyR} 投げ直す   {Minus} {Equal} 予算 (Shift で x10)
 左クリック 撃つ   {KeyQ} HE   {KeyG} ドア   {KeyB} ボクセル   {KeyX} 透視   {KeyJ} ジッター
 {KeyK} レイマーチの解像度   {KeyO} 範囲: 煙だけ / グリッド全体
 {KeyF} 飛行 (Space / {KeyC})   {BracketLeft} {BracketRight} 太陽   {KeyH} 隠す   Esc マウス`,
@@ -51,6 +51,31 @@ const hsv = (h, s, v) => [5, 3, 1].map((n) => {
 // 2 -> '1/2 res (1/4 of the rays)'.
 const marchRes = (s) => s === 1 ? 'full res' : `1/${s} res (1/${s * s} of the rays)`;
 
+const GRAVITY = [0, -9.8, 0];
+
+// A grenade in flight: a ballistic arc from the hand to `via` (or straight to `target`), then, with
+// a `via`, a drop to `target`. pos(t) is null once it has landed.
+class Grenade {
+	constructor(hand, target, via = null) {
+		const aim = via ?? target;
+		const d = sub(aim, hand);
+		this.arc = Math.min(Math.max(0.45 + Math.hypot(d[0], d[2]) * 0.06, 0.5), 1.3);  // seconds
+		// hand + v0 t + g t²/2 = aim at t = arc
+		this.v0 = scale(sub(d, scale(GRAVITY, 0.5 * this.arc ** 2)), 1 / this.arc);
+		Object.assign(this, { hand, target, via, t: 0 });
+	}
+
+	pos() {
+		const { t, arc } = this;
+		if (t < arc) return add(add(this.hand, scale(this.v0, t)), scale(GRAVITY, 0.5 * t * t));
+		if (!this.via) return null;
+		// Straight down from `via`, at the arc's vertical speed, under gravity.
+		const td = t - arc, vy = this.v0[1] + GRAVITY[1] * arc;
+		const y = this.via[1] + vy * td + 0.5 * GRAVITY[1] * td * td;
+		return y > this.target[1] ? [this.via[0], y, this.via[2]] : null;
+	}
+}
+
 class SmokeScene {
 	volumeM3 = 27;
 	bulletRadius = 0.3;
@@ -66,6 +91,8 @@ class SmokeScene {
 	bakeStats = '';
 	aiming = false;
 	readyCount = 0;
+	grenade = null;  // the one in flight
+	startOnLanding = false;  // its fill is done: the smoke starts when it lands
 
 	constructor(app) {
 		this.app = app;
@@ -100,31 +127,56 @@ class SmokeScene {
 		this.voxelPipe = pipeline('voxel', [{ arrayStride: 24, attributes: [boxLayout.attributes[0]] },
 			{ arrayStride: 32, stepMode: 'instance', attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }, { shaderLocation: 3, offset: 16, format: 'float32x4' }] }],
 		depth(false), { color: alpha, alpha });
-		this.u = new Uniforms(device, 10 + 48, 'level');
+		this.u = new Uniforms(device, 10 + 64, 'level');
 		this.groups = [this.skyPipe, this.boxPipe, this.voxelPipe].map((p) => bindGroup(device, p, [this.u.buffer]));
 		const vertexBuffer = (data) => {
 			const b = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 			device.queue.writeBuffer(b, 0, data);
 			return b;
 		};
-		// The door is the last box, so hiding it is drawing 36 vertices fewer.
-		this.boxes = vertexBuffer(new Float32Array([...BOXES, DOOR].flatMap(([lo, hi]) => boxMesh(lo, hi))));
+		// The map, then the hatch, then the door: each of the last two drawn only while shut.
+		this.boxes = vertexBuffer(new Float32Array([...BOXES, HATCH, DOOR].flatMap(([lo, hi]) => boxMesh(lo, hi))));
+		this.grenadeBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 		this.cube = vertexBuffer(new Float32Array(boxMesh([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5])));
 
 		await this.volume.init(await makeNoise(device, 128), gpu.format);
 	}
 
-	// The fill runs on a worker; the smoke pops when it is done.
+	// The fill runs on a worker; the smoke pops when it is done (rethrows, budget changes, tests).
 	throwAt(point) {
 		this.seedPoint = point;
 		this.grid.requestFill(point, this.volumeM3);
 	}
 
+	// A thrown grenade: it flies from the hand to `point` (through `via` when it has to come in from
+	// above). The fill starts now, on the worker, and the smoke when the grenade lands.
+	throwGrenade(point, via = null) {
+		const [right, up] = this.player.axes();
+		const hand = add(add(add(this.player.eye(), scale(this.player.forward(), 0.4)), scale(right, 0.25)), scale(up, -0.2));
+		this.grenade = new Grenade(hand, point, via);
+		this.startOnLanding = false;
+		this.throwAt(point);
+	}
+
 	onSmokeReady() {
 		this.readyCount++;
 		this.stats = `fill ${this.grid.fillMs.toFixed(0)} ms (worker)`;
-		this.volume.start();
 		this.refreshVoxels();
+		if (this.grenade) {
+			// The grid already holds the new smoke: the old one goes, the new one waits for the landing.
+			this.volume.visible = false;
+			this.startOnLanding = true;
+		} else this.volume.start();
+	}
+
+	// Moves the grenade; when it lands, the smoke starts (or will, as soon as its fill is done).
+	flyGrenade(dt) {
+		const g = this.grenade;
+		if (!g) return;
+		g.t += dt;
+		if (g.pos()) return;
+		this.grenade = null;
+		if (this.startOnLanding) this.volume.start();
 	}
 
 	toggleDoor() {
@@ -143,7 +195,7 @@ class SmokeScene {
 
 	throwAimed() {
 		const hit = this.aim();
-		if (hit) this.throwAt(add(hit.position, scale(hit.normal, this.grid.cell * 0.5)));
+		if (hit) this.throwGrenade(add(hit.position, scale(hit.normal, this.grid.cell * 0.5)));
 	}
 
 	shoot() {
@@ -199,9 +251,10 @@ class SmokeScene {
 		if (input.hit('KeyO')) this.volume.tight = !this.volume.tight;
 		if (input.hit('Equal')) this.setVolume(this.volumeM3 + step);
 		if (input.hit('Minus')) this.setVolume(this.volumeM3 - step);
-		for (const key in PRESETS) if (input.hit(key)) this.throwAt(PRESETS[key]);
+		for (const key in PRESETS) if (input.hit(key)) this.throwGrenade(PRESETS[key], PRESET_VIA[key]);
 		this.player.update(dt, input, this.level.solids());
 		this.sunYaw += (input.key('BracketRight') - input.key('BracketLeft')) * dt;
+		this.flyGrenade(dt);
 		this.volume.update(dt);
 	}
 
@@ -228,6 +281,8 @@ class SmokeScene {
 			this.u.set(11 + i * 2, [...hi, 0]);
 		});
 		this.u.upload();
+		const grenadeAt = this.grenade?.pos();
+		if (grenadeAt) device.queue.writeBuffer(this.grenadeBuf, 0, new Float32Array([...grenadeAt, 0.08, 0.16, 0.2, 0.1, 1]));
 
 		const encoder = device.createCommandEncoder();
 		const screen = this.app.output();
@@ -244,7 +299,10 @@ class SmokeScene {
 			pass.setPipeline(this.boxPipe);
 			pass.setBindGroup(0, this.groups[1]);
 			pass.setVertexBuffer(0, this.boxes);
-			pass.draw(solids.length * 36);
+			pass.draw(BOXES.length * 36);
+			// The hatch stands open while a grenade is on its way in.
+			if (!this.grenade?.via) pass.draw(36, 1, BOXES.length * 36);
+			if (this.level.doorClosed) pass.draw(36, 1, (BOXES.length + 1) * 36);
 		}
 		if (this.voxels && this.voxelCount) {
 			pass.setPipeline(this.voxelPipe);
@@ -252,6 +310,13 @@ class SmokeScene {
 			pass.setVertexBuffer(0, this.cube);
 			pass.setVertexBuffer(1, this.voxelBuf);
 			pass.draw(36, this.voxelCount);
+		}
+		if (grenadeAt) {
+			pass.setPipeline(this.voxelPipe);
+			pass.setBindGroup(0, this.groups[2]);
+			pass.setVertexBuffer(0, this.cube);
+			pass.setVertexBuffer(1, this.grenadeBuf);
+			pass.draw(36, 1);
 		}
 		pass.end();
 		this.volume.render(encoder, { eye, viewProj, invViewProj, screen, sunDir });

@@ -33,22 +33,49 @@ export const BOXES = [
 	[[0, 0, -2], [1, 1, -1]],
 	[[1.5, 0, -1.5], [2.5, 2, -0.5]],
 	[[5, 0, 5], [6, 1.5, 6]],
+	// The bunker (preset 5): a 1×1×1 m chamber, interior x -6.5..-5.5, y 0..1, z -3..-2, with a
+	// hatch in its roof, against a concrete block (x -7..-4, y 0..1.2, z -2..0.5). Its only way out
+	// is a tunnel one cell wide and tall (0.1 m) along the ground: 1.4 m south through the block,
+	// a 90° turn, 2 m east, out of the block's east face at z -0.65. Every box sits on the 0.1 m
+	// cell grid, so the tunnel is exactly one cell.
+	// Chamber: west, east, north walls, then the roof around the hatch's 0.5 × 1 m opening.
+	[[-6.75, 0, -3.25], [-6.5, 1, -2]],
+	[[-5.5, 0, -3.25], [-5.25, 1, -2]],
+	[[-6.5, 0, -3.25], [-5.5, 1, -3]],
+	[[-6.75, 1, -3.25], [-6.25, 1.25, -2]],
+	[[-5.75, 1, -3.25], [-5.25, 1.25, -2]],
+	[[-6.25, 1, -3.25], [-5.75, 1.25, -3]],
+	// Block: solid above the tunnel's 0.1 m, then the ground layer around the L-shaped tunnel
+	// (leg 1: x -6..-5.9, z -2..-0.6; leg 2: x -6..-4, z -0.7..-0.6).
+	[[-7, 0.1, -2], [-4, 1.2, 0.5]],
+	[[-7, 0, -2], [-6, 0.1, 0.5]],
+	[[-5.9, 0, -2], [-4, 0.1, -0.7]],
+	[[-6, 0, -0.6], [-4, 0.1, 0.5]],
 ];
+// The chamber's hatch. The smoke and the player always find it shut: it only opens on screen, to
+// let the grenade drop in.
+export const HATCH = [[-6.25, 1, -3], [-5.75, 1.25, -2]];
+export const TUNNEL_EXIT = [-4, 0.05, -0.65];
 
-// Where 1-4 throw.
+// Where 1-5 throw.
 export const PRESETS = {
 	Digit1: [-5.5, 0.1, -5.5],  // sealed 3×3×3 room: 27 m³ fills it exactly
 	Digit2: [-3.0, 0.1, 5.2],  // open yard: a hemisphere
 	Digit3: [2.0, 0.1, -6.25],  // corridor: a strip
 	Digit4: [2.5, 0.1, 1.2],  // next to the doorway: leaks through
+	Digit5: [-6.0, 0.1, -2.5],  // the bunker: through the tunnel, a bloom on the other side
+};
+// A throw that has to come in from above: the arc ends over this point, then the grenade drops.
+export const PRESET_VIA = {
+	Digit5: [-6.0, 2.0, -2.5],  // over the hatch
 };
 
 export class Level {
 	doorClosed = true;
 
-	// What blocks: the map, plus the door while it is closed.
+	// What blocks: the map and the hatch, plus the door while it is closed.
 	solids() {
-		return this.doorClosed ? [...BOXES, DOOR] : BOXES;
+		return this.doorClosed ? [...BOXES, HATCH, DOOR] : [...BOXES, HATCH];
 	}
 
 	// The nearest box surface along a ray within `reach` metres (Godot's intersect_ray):
