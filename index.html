@@ -181,6 +181,7 @@
 			<p class="lede" data-i18n="lede">De la fumée qu'on peut traverser à coups de balles, une toute petite lune avec son propre ciel, et du brouillard qui s'enfuit devant un bâton. J'ai fait ces trois scènes pour une vidéo sur les effets volumétriques, et elles tournent directement dans votre navigateur. Pas de moteur, pas de librairie, pas de build : juste du JavaScript et des shaders WGSL que vous pouvez ouvrir et lire.</p>
 			<div class="actions">
 				<a class="button primary" data-scene href="planet/" data-i18n="goPlanet">Aller sur la petite planète →</a>
+				<a class="button" id="article" href="https://eymeric.me/fr/chauquest/volumetrics/" data-i18n="readArticle">Lire l'article</a>
 				<a class="button" href="https://github.com/Eymeric65/volumetrics-lab" data-i18n="readCode">Lire le code</a>
 			</div>
 		</div>
@@ -257,7 +258,11 @@
 	</div>
 </footer>
 <script type="module">
-	import { translatePage, switcher, webgpuWorks, NO_WEBGPU } from './common/i18n.js';
+	import { translatePage, switcher, webgpuWorks, NO_WEBGPU, lang, onLang } from './common/i18n.js';
+	// The write-up lives on my site, in the same language as the lab.
+	const article = () => { document.querySelector('#article').href = `https://eymeric.me/${lang()}/chauquest/volumetrics/`; };
+	article();
+	onLang(article);
 	// No adapter: the banner shows and every way into a scene is switched off.
 	webgpuWorks().then((ok) => {
 		if (ok) return;
@@ -283,6 +288,7 @@
 			ja: '撃ち抜けるスモーク、自分の空を持つ小さな月、そして棒から逃げていく霧。ボリューメトリック効果についての動画のために作った三つのシーンで、すべてこのブラウザの中で動きます。エンジンもライブラリもビルドもなし。開いて読める JavaScript と WGSL シェーダーだけです。',
 		},
 		goPlanet: { fr: 'Aller sur la petite planète →', en: 'Fly to the tiny planet →', ja: '小さな惑星へ →' },
+		readArticle: { fr: "Lire l'article", en: 'Read the article', ja: '記事を読む' },
 		readCode: { fr: 'Lire le code', en: 'Read the code', ja: 'コードを読む' },
 		caption: { fr: 'petite planète · nuages en 320×180×96 froxels', en: 'tiny planet · clouds in 320×180×96 froxels', ja: '小さな惑星 · 雲は 320×180×96 フロクセル' },
 		altPlanet: {

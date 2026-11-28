@@ -1,0 +1,65 @@
+{
+	"$schema": "https://eymeric.me/schemas/chauquest/v1.json",
+	"schema": 1,
+	"slug": "volumetrics",
+	"tier": "dossier",
+	"side": "engineering",
+	"date": "2026-11-28",
+	"title": {
+		"en": "Volumetrics lab: three ways to fake a volume in WebGPU",
+		"fr": "Labo volumétrique : trois manières de truquer un volume en WebGPU",
+		"ja": "ボリュメトリック・ラボ：WebGPUでボリュームを表現する3つの方法"
+	},
+	"summary": {
+		"en": "CS2-style smoke, a tiny planet with its own sky, and ground fog pushed by a 2D fluid sim. Raw WebGPU, no engine, live in your browser.",
+		"fr": "Une fumée façon CS2, une petite planète avec son propre ciel, et un brouillard au sol poussé par une simulation de fluide 2D. WebGPU brut, sans moteur, en direct dans votre navigateur.",
+		"ja": "CS2風のスモーク、自分の空を持つ小さな惑星、2D流体シミュレーションで動く地面の霧。エンジンなしの素のWebGPUで、ブラウザの中でそのまま動きます。"
+	},
+	"cover": "assets/planet-sunset.webp",
+	"tags": ["webgpu", "graphics", "video"],
+	"repo": "https://github.com/Eymeric65/volumetrics-lab",
+	"article": { "en": "dossier/en.md", "fr": "dossier/fr.md", "ja": "dossier/ja.md" },
+	"items": [
+		{
+			"kind": "experiment",
+			"id": "smoke",
+			"path": "smoke/",
+			"title": { "en": "CS2 smoke", "fr": "Fumée façon CS2", "ja": "CS2風スモーク" },
+			"summary": {
+				"en": "Throw a smoke grenade, watch it flood the room, shoot holes in it.",
+				"fr": "Lancez une fumigène, regardez-la remplir la pièce, tirez dedans.",
+				"ja": "スモークを投げて部屋に広がる様子を見て、撃って穴を開けてみてください。"
+			},
+			"thumb": "assets/smoke.webp",
+			"needs": ["webgpu"]
+		},
+		{
+			"kind": "experiment",
+			"id": "planet",
+			"path": "planet/",
+			"title": { "en": "Tiny planet", "fr": "Petite planète", "ja": "小さな惑星" },
+			"summary": {
+				"en": "Fly from orbit down to the grass, through the air and the clouds.",
+				"fr": "Descendez de l'orbite jusqu'à l'herbe, à travers l'air et les nuages.",
+				"ja": "軌道上から大気と雲を抜けて、草の上まで降りられます。"
+			},
+			"thumb": "assets/planet.webp",
+			"needs": ["webgpu"]
+		},
+		{
+			"kind": "experiment",
+			"id": "fog",
+			"path": "fog/",
+			"title": { "en": "Ground fog", "fr": "Brouillard au sol", "ja": "地面の霧" },
+			"summary": {
+				"en": "Run, dash and slash through fog pushed around by a 2D fluid sim.",
+				"fr": "Courez, foncez et frappez dans un brouillard poussé par une simulation de fluide 2D.",
+				"ja": "2D流体シミュレーションで動く霧の中を、走ったり斬ったりできます。"
+			},
+			"thumb": "assets/fog.webp",
+			"needs": ["webgpu"]
+		},
+		{ "kind": "repo", "url": "https://github.com/Eymeric65/volumetrics-lab" }
+	],
+	"publish": ["index.html", "common/", "assets/", "smoke/", "planet/", "fog/"]
+}
