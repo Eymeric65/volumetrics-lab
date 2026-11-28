@@ -1,5 +1,7 @@
 # Volumetrics Lab
 
+Live: https://eymeric65.github.io/volumetrics-lab/
+
 Test scenes for a video on volumetric effects, in raw WebGPU (no engine, no build). Plan:
 `PLAN.md`.
 
@@ -14,5 +16,7 @@ node tests/run.mjs tests/common              # the shared code's checks
 ```
 
 Needs a browser with WebGPU (Chrome, Edge, Safari 26+, a recent Firefox). In every scene H hides
-the HUD and V records the canvas to a .webm. `.github/workflows/pages.yml` publishes the repo to
+the HUD (`?clean` starts
+without it) and V records the canvas to a .webm. The home page and the HUD use my brand's colours
+and fonts (`common/brand.css`, `assets/`). `.github/workflows/pages.yml` publishes the repo to
 GitHub Pages on every push to `main`.

@@ -1,4 +1,4 @@
-// Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it, V to record the canvas to a
+// Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it (?clean: hidden from the start), V to record the canvas to a
 // .webm (fixed 60 fps steps while recording), and the test mode used by tests/run.mjs (?test).
 //
 // A scene is a class: constructor(app), async init(), update(dt), render(), and in test mode
@@ -37,6 +37,10 @@ export async function start(Scene) {
 		output: () => app.testing ? offscreen(gpu).createView() : gpu.context.getCurrentTexture().createView(),
 	};
 	if (app.testing) test.beforeDone = () => showOffscreen(gpu);
+	if (params.has('clean')) {  // no HUD, no back link: for covers and clean recordings (H brings the HUD back)
+		hudEl.classList.add('hidden');
+		document.querySelector('#back')?.remove();
+	}
 	const scene = new Scene(app);
 	await scene.init();
 	const recorder = new Recorder(canvas);
