@@ -1,9 +1,12 @@
+// MouseEvent.button (0 left, 1 middle, 2 right) to its MouseEvent.buttons bit.
+export const BUTTON_BITS = [1, 4, 2];
+
 // Keyboard and mouse state, read once per frame. Keys by KeyboardEvent.code ('KeyW', 'Space'...).
 export class Input {
 	constructor(canvas) {
 		this.down = new Set();
 		this.pressed = new Set();  // went down since the last frame
-		this.buttons = 0;  // bit 0 left, 1 right, 2 middle
+		this.buttons = 0;  // as MouseEvent.buttons: 1 left, 2 right, 4 middle
 		this.dx = 0;
 		this.dy = 0;
 		this.wheel = 0;
@@ -19,10 +22,10 @@ export class Input {
 		addEventListener('blur', () => this.down.clear());
 		canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 		canvas.addEventListener('mousedown', (e) => {
-			this.buttons |= 1 << e.button;
+			this.buttons |= BUTTON_BITS[e.button] ?? 0;
 			this.clicks.push(e.button);
 		});
-		addEventListener('mouseup', (e) => { this.buttons &= ~(1 << e.button); });
+		addEventListener('mouseup', (e) => { this.buttons &= ~(BUTTON_BITS[e.button] ?? 0); });
 		addEventListener('mousemove', (e) => {
 			if (this.buttons || this.locked) { this.dx += e.movementX; this.dy += e.movementY; }
 		});

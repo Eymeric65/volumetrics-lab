@@ -8,6 +8,19 @@ import { Level, Player, BOXES, DOOR, PRESETS } from './level.js';
 import { SmokeGrid } from './grid.js';
 import { SmokeVolume } from './volume.js';
 import { runTests } from './test.js';
+import { keys } from '../common/i18n.js';
+
+const HELP = {
+	fr: `Clic droit / {KeyE} lancer   1-4 préréglages   {KeyR} relancer   {Minus} {Equal} budget (Maj x10)
+Clic gauche tirer   {KeyQ} HE   {KeyG} porte   {KeyB} voxels   {KeyX} rayons X   {KeyJ} jitter
+{KeyF} voler (Espace / {KeyC})   {BracketLeft} {BracketRight} soleil   {KeyH} cacher   Échap souris`,
+	en: `RMB / {KeyE} throw   1-4 presets   {KeyR} rethrow   {Minus} {Equal} budget (Shift x10)
+LMB shoot   {KeyQ} HE   {KeyG} door   {KeyB} voxels   {KeyX} x-ray   {KeyJ} jitter
+{KeyF} fly (Space / {KeyC})   {BracketLeft} {BracketRight} sun   {KeyH} hide this   Esc mouse`,
+	ja: `右クリック / {KeyE} 投げる   1-4 プリセット   {KeyR} 投げ直す   {Minus} {Equal} 予算 (Shift で x10)
+左クリック 撃つ   {KeyQ} HE   {KeyG} ドア   {KeyB} ボクセル   {KeyX} 透視   {KeyJ} ジッター
+{KeyF} 飛行 (Space / {KeyC})   {BracketLeft} {BracketRight} 太陽   {KeyH} 隠す   Esc マウス`,
+};
 
 // 36 vertices (position, normal) per box: two triangles per face.
 function boxMesh(lo, hi) {
@@ -247,9 +260,7 @@ class SmokeScene {
 			`door ${this.level.doorClosed ? 'closed' : 'open'}   voxels ${['off', 'smoke', 'smoke + map'][this.voxels]}   x-ray ${this.xray}   jitter ${this.volume.jitter}   ${this.app.fps.toFixed(0)} fps`,
 			`GPU ${this.app.timer.text()}`,
 			'',
-			'RMB / E throw   1-4 presets   R rethrow   -/= budget (shift x10)',
-			'LMB shoot   Q HE   G door   B voxels   X x-ray   J jitter',
-			'F fly (Space / C)   [ ] sun   H hide this   V record   Esc mouse',
+			keys(HELP),
 		].join('\n'));
 	}
 

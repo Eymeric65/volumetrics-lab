@@ -1,5 +1,5 @@
-// Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it (?clean: hidden from the start), V to record the canvas to a
-// .webm (fixed 60 fps steps while recording), and the test mode used by tests/run.mjs (?test).
+// Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it (?clean: hidden from the start),
+// the language switcher (common/i18n.js), and the test mode used by tests/run.mjs (?test).
 //
 // A scene is a class: constructor(app), async init(), update(dt), render(), and in test mode
 // test(frame), called every frame until it calls app.test.done(). A scene draws its final image
@@ -10,17 +10,35 @@
 // screenshot, and only one frame is in flight (offscreen, nothing else paces the loop).
 import { initGPU, fitCanvas, Timer } from './gpu.js';
 import { Input } from './input.js';
+import { t, switcher, onLang } from './i18n.js';
+
+const NO_ADAPTER = {
+	fr: 'Pas d\'adaptateur WebGPU.',
+	en: 'No WebGPU adapter.',
+	ja: 'WebGPU アダプターが見つかりません。',
+};
+const NO_WEBGPU = {
+	fr: 'Ce navigateur n\'a pas WebGPU (Chrome, Edge, Safari 26+ ou un Firefox récent).',
+	en: 'This browser has no WebGPU (Chrome, Edge, Safari 26+ or a recent Firefox).',
+	ja: 'このブラウザには WebGPU がありません（Chrome、Edge、Safari 26 以降、または最新の Firefox）。',
+};
+const BACK = { fr: 'Labo', en: 'Lab', ja: 'ラボ' };
 
 export async function start(Scene) {
 	const canvas = document.querySelector('canvas');
 	const hudEl = document.querySelector('#hud');
 	const params = new URLSearchParams(location.search);
 	const test = new Test();
+	corner(params.has('clean'));
 	let gpu;
 	try {
 		gpu = await initGPU(canvas);
 	} catch (e) {
-		document.body.insertAdjacentHTML('beforeend', `<div id="error">${e.message}</div>`);
+		const message = !navigator.gpu ? t(NO_WEBGPU) : e.message === 'No WebGPU adapter.' ? t(NO_ADAPTER) : e.message;
+		const div = document.createElement('div');
+		div.id = 'error';
+		div.textContent = message;
+		document.body.append(div);
 		console.log('FAIL ' + e.message);
 		test.done();
 		return;
@@ -37,13 +55,9 @@ export async function start(Scene) {
 		output: () => app.testing ? offscreen(gpu).createView() : gpu.context.getCurrentTexture().createView(),
 	};
 	if (app.testing) test.beforeDone = () => showOffscreen(gpu);
-	if (params.has('clean')) {  // no HUD, no back link: for covers and clean recordings (H brings the HUD back)
-		hudEl.classList.add('hidden');
-		document.querySelector('#back')?.remove();
-	}
+	if (params.has('clean')) hudEl.classList.add('hidden');  // for covers and clean captures (H brings it back)
 	const scene = new Scene(app);
 	await scene.init();
-	const recorder = new Recorder(canvas);
 	let last = performance.now();
 	let frame = 0;
 	let hudTimer = 0;
@@ -54,8 +68,7 @@ export async function start(Scene) {
 		fitCanvas(canvas);
 		const input = app.input;
 		if (input.hit('KeyH')) hudEl.classList.toggle('hidden');
-		if (input.hit('KeyV')) recorder.toggle();
-		const dt = app.testing || recorder.on ? 1 / 60 : Math.min(real, 1 / 20);
+		const dt = app.testing ? 1 / 60 : Math.min(real, 1 / 20);
 		scene.update(dt);
 		scene.render();
 		app.timer.read();
@@ -95,30 +108,23 @@ class Test {
 	}
 }
 
-// V: the canvas to a .webm file (the browser's encoder), for the video's footage.
-class Recorder {
-	constructor(canvas) {
-		this.canvas = canvas;
-		this.on = false;
+// Top right: the way back to the lab and the language switcher (none with ?clean).
+function corner(clean) {
+	const back = document.querySelector('#back');
+	if (clean) {
+		back?.remove();
+		return;
 	}
-	toggle() {
-		if (this.on) {
-			this.rec.stop();
-			this.on = false;
-			return;
-		}
-		const chunks = [];
-		const type = ['video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-		this.rec = new MediaRecorder(this.canvas.captureStream(60), { mimeType: type, videoBitsPerSecond: 40e6 });
-		this.rec.ondataavailable = (e) => chunks.push(e.data);
-		this.rec.onstop = () => {
-			const a = document.createElement('a');
-			a.href = URL.createObjectURL(new Blob(chunks, { type: 'video/webm' }));
-			a.download = `${location.pathname.split('/').filter(Boolean).pop() ?? 'scene'}-${Date.now()}.webm`;
-			a.click();
-		};
-		this.rec.start();
-		this.on = true;
+	const box = document.createElement('div');
+	box.id = 'corner';
+	document.body.append(box);
+	box.append(switcher());
+	if (back) {
+		box.append(back);
+		const label = back.querySelector('[data-label]');
+		const draw = () => { if (label) label.textContent = t(BACK); };
+		draw();
+		onLang(draw);
 	}
 }
 

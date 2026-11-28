@@ -2,6 +2,7 @@
 // sim around them and the 16 fog sheets it disturbs. Also the HUD, the reveal keys and the test
 // mode (tests/test_fog.gd's checks, plus the sim itself read back from the GPU).
 import { start } from '../common/app.js';
+import { keys } from '../common/i18n.js';
 import { shader, bindGroup, sampler, Uniforms } from '../common/gpu.js';
 import { perspective, viewMatrix, multiply, invert, length, lerp3 } from '../common/math.js';
 import { World, SAMPLES, grid, edges } from './world.js';
@@ -9,9 +10,17 @@ import { Hero } from './hero.js';
 import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT } from './sim.js';
 
 const LAYER_STEPS = [16, 4, 1];
-const HELP = `WASD move, Shift run, Space jump, Q / Ctrl dash
-LMB slash, RMB wave attack, 1 2 3 tiny / medium / long stick
-T sim on the ground, L sheets 16 / 4 / 1, K wireframe, O obstacles in the sim, H hide, Esc mouse`;
+const HELP = {
+	fr: `{KeyW}{KeyA}{KeyS}{KeyD} se déplacer, Maj courir, Espace sauter, {KeyQ} / Ctrl foncer
+Clic gauche coup de bâton, clic droit onde de choc, {Digit1} {Digit2} {Digit3} bâton petit / moyen / long
+{KeyT} simulation au sol, {KeyL} plans 16 / 4 / 1, {KeyK} fil de fer, {KeyO} obstacles dans la simu, {KeyH} cacher, Échap souris`,
+	en: `{KeyW}{KeyA}{KeyS}{KeyD} move, Shift run, Space jump, {KeyQ} / Ctrl dash
+LMB slash, RMB wave attack, {Digit1} {Digit2} {Digit3} tiny / medium / long stick
+{KeyT} sim on the ground, {KeyL} sheets 16 / 4 / 1, {KeyK} wireframe, {KeyO} obstacles in the sim, {KeyH} hide, Esc mouse`,
+	ja: `{KeyW}{KeyA}{KeyS}{KeyD} 移動、Shift 走る、Space ジャンプ、{KeyQ} / Ctrl ダッシュ
+左クリック 斬る、右クリック 衝撃波、{Digit1} {Digit2} {Digit3} 棒 短 / 中 / 長
+{KeyT} 地面にシミュレーション表示、{KeyL} 板 16 / 4 / 1、{KeyK} ワイヤーフレーム、{KeyO} シミュの障害物、{KeyH} 隠す、Esc マウス`,
+};
 const NEAR = 0.05;
 const FAR = 400;
 const SHEET_N = 193;  // fog.wgsl's N: 48 m at 0.25 m
@@ -186,7 +195,7 @@ class FogScene {
 		const h = this.hero, s = this.sim;
 		this.app.hud(`${Math.round(this.app.fps)} fps   stick ${h.stickName} (${h.stickLength.toFixed(1)} m)   ${this.shown} sheets   ` +
 			`sim ${s.cells}² × ${s.cell.toFixed(3)} m   ${h.splats.length} splats   ` +
-			`obstacles ${s.obstaclesOn ? s.obstacleCount : 'off'}\n${this.app.timer.text()}\n${HELP}`);
+			`obstacles ${s.obstaclesOn ? s.obstacleCount : 'off'}\n${this.app.timer.text()}\n${keys(HELP)}`);
 	}
 
 	// tests/test_fog.gd's schedule (frames at 60 fps), then the sim's state read back.
