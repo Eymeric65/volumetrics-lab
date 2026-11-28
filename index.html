@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Volumetrics lab · Eymeric Chauchat</title>
-<meta name="description" content="Three ways to fake a volume, running live in your browser: CS2-style smoke, a tiny planet with its own sky, and ground fog driven by a 2D fluid sim. Raw WebGPU, no engine.">
+<meta name="description" content="Trois manières de truquer un volume, en direct dans votre navigateur : une fumée façon CS2, une petite planète avec son propre ciel, et un brouillard au sol poussé par une simulation de fluide 2D. WebGPU brut, sans moteur.">
 <meta property="og:title" content="Volumetrics lab">
-<meta property="og:description" content="Smoke, sky, clouds and fog in raw WebGPU, live in the browser.">
+<meta property="og:description" content="Fumée, ciel, nuages et brouillard en WebGPU brut, en direct dans le navigateur.">
 <meta property="og:image" content="assets/planet.webp">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
@@ -34,7 +34,8 @@
 	.me { display: flex; align-items: center; gap: 0.65rem; text-decoration: none; font: 600 1.02rem/1 var(--font-display); }
 	.me .logo { width: 1.6rem; height: 1.6rem; color: var(--vermilion); }
 	.me small { font: 500 0.68rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-	nav { display: flex; gap: 1.4rem; }
+	nav { display: flex; gap: 1.4rem; align-items: center; }
+	.right { display: flex; align-items: center; gap: 1.4rem; }
 	nav a { font: 500 0.72rem/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; text-decoration: none; color: var(--muted); transition: color 0.2s; }
 	nav a:hover { color: var(--text); }
 
@@ -134,7 +135,8 @@
 	@media (max-width: 900px) {
 		.hero { grid-template-columns: 1fr; gap: 2.5rem; padding-top: 3rem; }
 		.scenes, .facts { grid-template-columns: 1fr; }
-		nav { gap: 1rem; }
+		nav, .right { gap: 1rem; }
+		header nav { display: none; }
 		.me small { display: none; }
 	}
 	@media (prefers-reduced-motion: reduce) {
@@ -145,104 +147,91 @@
 <header>
 	<div class="wrap">
 		<a class="me" href="https://eymeric.me/"><span class="logo"></span>Eymeric Chauchat <small>/ volumetrics lab</small></a>
-		<nav>
-			<a href="#scenes">Scenes</a>
-			<a href="https://github.com/Eymeric65/volumetrics-lab">Code</a>
-			<a href="https://eymeric.me/">eymeric.me</a>
-		</nav>
+		<div class="right">
+			<nav>
+				<a href="#scenes" data-i18n="navScenes">Scènes</a>
+				<a href="https://github.com/Eymeric65/volumetrics-lab">Code</a>
+				<a href="https://eymeric.me/">eymeric.me</a>
+			</nav>
+			<span id="langs"></span>
+		</div>
 	</div>
 </header>
 
 <main class="wrap">
 	<div class="hero">
 		<div>
-			<div class="eyebrow">Volumetrics lab · raw WebGPU</div>
-			<h1>Three ways to fake a <em>volume</em></h1>
-			<p class="lede">
-				Smoke you can shoot through, a tiny moon with its own sky, and fog that runs away from a
-				stick. I made these three scenes for a video on volumetric effects, and they all run
-				right here in your browser. No engine, no library, no build: just JavaScript and WGSL
-				shaders you can open and read.
-			</p>
+			<div class="eyebrow" data-i18n="eyebrow">Volumetrics lab · WebGPU brut</div>
+			<h1 data-i18n="title">Trois manières de truquer un <em>volume</em></h1>
+			<p class="lede" data-i18n="lede">De la fumée qu'on peut traverser à coups de balles, une toute petite lune avec son propre ciel, et du brouillard qui s'enfuit devant un bâton. J'ai fait ces trois scènes pour une vidéo sur les effets volumétriques, et elles tournent directement dans votre navigateur. Pas de moteur, pas de librairie, pas de build : juste du JavaScript et des shaders WGSL que vous pouvez ouvrir et lire.</p>
 			<div class="actions">
-				<a class="button primary" href="planet/">Fly to the tiny planet →</a>
-				<a class="button" href="https://github.com/Eymeric65/volumetrics-lab">Read the code</a>
+				<a class="button primary" href="planet/" data-i18n="goPlanet">Aller sur la petite planète →</a>
+				<a class="button" href="https://github.com/Eymeric65/volumetrics-lab" data-i18n="readCode">Lire le code</a>
 			</div>
 		</div>
 		<figure class="shot">
-			<a href="planet/"><img src="assets/planet.webp" width="960" height="540" alt="A tiny pastel moon seen from orbit, half lit, with a blue atmosphere and small clouds around it"></a>
-			<figcaption>tiny planet · clouds in 320×180×96 froxels</figcaption>
+			<a href="planet/"><img src="assets/planet.webp" width="960" height="540" data-i18n-alt="altPlanet" alt="Une petite lune pastel vue depuis l'orbite, à moitié éclairée, avec une atmosphère bleue et de petits nuages autour"></a>
+			<figcaption data-i18n="caption">petite planète · nuages en 320×180×96 froxels</figcaption>
 		</figure>
 	</div>
 
 	<section id="scenes">
-		<div class="eyebrow">The scenes</div>
-		<h2>Pick one and break it</h2>
-		<p id="nogpu">
-			Your browser doesn't have WebGPU, so the scenes won't start. Try a recent Chrome or Edge,
-			Safari 26+ or a recent Firefox (on Linux, Chrome may need <code>chrome://flags</code> →
-			"Unsafe WebGPU Support").
-		</p>
+		<div class="eyebrow" data-i18n="scenesEyebrow">Les scènes</div>
+		<h2 data-i18n="scenesTitle">Choisissez-en une et cassez-la</h2>
+		<p id="nogpu" data-i18n="noGpu">Votre navigateur n'a pas WebGPU, donc les scènes ne démarreront pas. Essayez un Chrome ou un Edge récent, Safari 26+ ou un Firefox récent (sous Linux, Chrome peut demander <code>chrome://flags</code> → « Unsafe WebGPU Support »).</p>
 		<div class="scenes">
 			<a class="card" href="smoke/">
-				<div class="cover"><img src="assets/smoke.webp" width="960" height="540" loading="lazy" alt="A round white smoke cloud in a grey test room, with a bullet hole through it"></div>
+				<div class="cover"><img src="assets/smoke.webp" width="960" height="540" loading="lazy" data-i18n-alt="altSmoke" alt="Un nuage de fumée blanc et rond dans une salle de test grise, troué par une balle"></div>
 				<div class="body">
 					<div class="eyebrow">01</div>
-					<h3>CS2 smoke</h3>
-					<p>A voxel grid fixed to the map. The smoke floods the room cell by cell until its volume budget is spent, then it's ray-marched. Shoot through it, throw an HE, and watch the hole close.</p>
-					<div class="tags"><span>voxels 0.1 m</span><span>flood fill</span><span>ray march</span></div>
-					<div class="open">Open the scene →</div>
+					<h3 data-i18n="smokeTitle">Fumée CS2</h3>
+					<p data-i18n="smokeText">Une grille de voxels fixée à la map. La fumée remplit la pièce case par case jusqu'à épuiser son budget de volume, puis elle est ray-marchée. Tirez dedans, lancez une HE, et regardez le trou se refermer.</p>
+					<div class="tags" data-i18n="smokeTags"><span>voxels de 0,1 m</span><span>remplissage</span><span>ray march</span></div>
+					<div class="open" data-i18n="open">Ouvrir la scène →</div>
 				</div>
 			</a>
 			<a class="card" href="planet/">
-				<div class="cover"><img src="assets/planet-sunset.webp" width="960" height="540" loading="lazy" alt="Big soft clouds over a blue sky with the sun between them, seen from the ground of the tiny planet"></div>
+				<div class="cover"><img src="assets/planet-sunset.webp" width="960" height="540" loading="lazy" data-i18n-alt="altSunset" alt="De gros nuages doux dans un ciel bleu, le soleil entre eux, vus depuis le sol de la petite planète"></div>
 				<div class="body">
 					<div class="eyebrow">02</div>
-					<h3>Tiny planet</h3>
-					<p>Air and clouds in two grids shaped like the camera's view: a coarse one for the sky, a fine one for the clouds. Swap their sizes live with <kbd>R</kbd> and <kbd>T</kbd> and see what it costs.</p>
-					<div class="tags"><span>froxels</span><span>Hillaire 2020</span><span>Nubis clouds</span></div>
-					<div class="open">Open the scene →</div>
+					<h3 data-i18n="planetTitle">Petite planète</h3>
+					<p data-i18n="planetText">L'air et les nuages dans deux grilles qui ont la forme de ce que voit la caméra : une grossière pour le ciel, une fine pour les nuages. Changez leur taille en direct avec <kbd>R</kbd> et <kbd>T</kbd> et regardez ce que ça coûte.</p>
+					<div class="tags" data-i18n="planetTags"><span>froxels</span><span>Hillaire 2020</span><span>nuages Nubis</span></div>
+					<div class="open" data-i18n="open">Ouvrir la scène →</div>
 				</div>
 			</a>
 			<a class="card" href="fog/">
-				<div class="cover"><img src="assets/fog.webp" width="960" height="540" loading="lazy" alt="A small capsule hero standing in thick night fog between standing stones, the fog cleared around it"></div>
+				<div class="cover"><img src="assets/fog.webp" width="960" height="540" loading="lazy" data-i18n-alt="altFog" alt="Un petit héros en forme de capsule dans un épais brouillard de nuit, entre des pierres levées, le brouillard dégagé autour de lui"></div>
 				<div class="body">
 					<div class="eyebrow">03</div>
-					<h3>Ground fog</h3>
-					<p>No volume at all! Sixteen flat sheets over the floor, pushed around by a tiny 2D fluid sim that follows the hero. Dash through it and the fog flows around the trees.</p>
-					<div class="tags"><span>2D fluid</span><span>compute</span><span>16 sheets</span></div>
-					<div class="open">Open the scene →</div>
+					<h3 data-i18n="fogTitle">Brouillard au sol</h3>
+					<p data-i18n="fogText">Pas de volume du tout ! Seize plans empilés au-dessus du sol, poussés par une mini simulation de fluide 2D qui suit le héros. Foncez dedans et le brouillard contourne les arbres.</p>
+					<div class="tags" data-i18n="fogTags"><span>fluide 2D</span><span>compute</span><span>16 plans</span></div>
+					<div class="open" data-i18n="open">Ouvrir la scène →</div>
 				</div>
 			</a>
 		</div>
 	</section>
 
 	<section>
-		<div class="eyebrow">How it's built</div>
-		<h2>Small enough to read in an evening</h2>
+		<div class="eyebrow" data-i18n="builtEyebrow">Comment c'est fait</div>
+		<h2 data-i18n="builtTitle">Assez petit pour être lu en une soirée</h2>
 		<ul class="facts">
-			<li><b>No engine</b><p>About 4,600 lines of JavaScript and WGSL for the three scenes and what they share. Every volume, every grid, every shader is in the repo.</p></li>
-			<li><b>No build</b><p>The repo is the website. Plain ES modules and <code>.wgsl</code> files, served as they are by GitHub Pages.</p></li>
-			<li><b>Tested on the GPU</b><p>Each scene has checks that run in headless Chrome and read the GPU's results back: the smoke's volume, the fog's flow, the sky's tables.</p></li>
+			<li data-i18n="fact1"><b>Pas de moteur</b><p>Environ 4 600 lignes de JavaScript et de WGSL pour les trois scènes et ce qu'elles partagent. Chaque volume, chaque grille, chaque shader est dans le repo.</p></li>
+			<li data-i18n="fact2"><b>Pas de build</b><p>Le repo, c'est le site. Des modules ES et des fichiers <code>.wgsl</code>, servis tels quels par GitHub Pages.</p></li>
+			<li data-i18n="fact3"><b>Testé sur le GPU</b><p>Chaque scène a des tests qui tournent dans un Chrome headless et relisent les résultats du GPU : le volume de la fumée, l'écoulement du brouillard, les tables du ciel.</p></li>
 		</ul>
 		<div class="story">
-			<p>
-				Why not Godot? I started there, and it was going well until I wanted to put the scenes on
-				this page: Godot's web export has no compute shaders. So I threw it away and rewrote all
-				three in raw WebGPU. Honestly, the code got smaller.
-			</p>
+			<p data-i18n="story">Pourquoi pas Godot ? J'ai commencé avec, et tout allait bien jusqu'au moment où j'ai voulu mettre les scènes sur cette page : l'export web de Godot n'a pas de compute shaders. Donc j'ai tout jeté et j'ai réécrit les trois en WebGPU brut. Et honnêtement, le code est devenu plus petit.</p>
 		</div>
-		<p class="keys">
-			In every scene <kbd>H</kbd> hides the HUD and <kbd>V</kbd> records a <code>.webm</code>. Each one shows
-			its GPU time per pass, so you can see what your card thinks of it.
-		</p>
+		<p class="keys" data-i18n="keys">Dans chaque scène, <kbd>H</kbd> cache le HUD. Chaque scène affiche aussi son temps GPU par passe, comme ça vous voyez ce que votre carte graphique en pense.</p>
 	</section>
 </main>
 
 <footer>
 	<div class="wrap">
 		<a class="me" href="https://eymeric.me/"><span class="logo"></span>Eymeric Chauchat</a>
-		<span>The video is on its way, stay tuned!</span>
+		<span data-i18n="video">La vidéo arrive, restez connectés !</span>
 		<nav>
 			<a href="https://github.com/Eymeric65/volumetrics-lab">GitHub</a>
 			<a href="https://www.youtube.com/@eymericchauchat">YouTube</a>
@@ -251,4 +240,103 @@
 	</div>
 </footer>
 <script>if (!navigator.gpu) document.documentElement.classList.add('no-webgpu');</script>
+<script type="module">
+	import { translatePage, switcher } from './common/i18n.js';
+	document.querySelector('#langs').replaceWith(switcher());
+	const tags = (...t) => t.map((x) => `<span>${x}</span>`).join('');
+	translatePage({
+		navScenes: { fr: 'Scènes', en: 'Scenes', ja: 'シーン' },
+		eyebrow: { fr: 'Volumetrics lab · WebGPU brut', en: 'Volumetrics lab · raw WebGPU', ja: 'Volumetrics lab · 素の WebGPU' },
+		title: {
+			fr: 'Trois manières de truquer un <em>volume</em>',
+			en: 'Three ways to fake a <em>volume</em>',
+			ja: '<em>ボリューム</em>を<wbr>ごまかす<wbr>三つの方法',
+		},
+		lede: {
+			fr: document.querySelector('.lede').innerHTML,
+			en: "Smoke you can shoot through, a tiny moon with its own sky, and fog that runs away from a stick. I made these three scenes for a video on volumetric effects, and they all run right here in your browser. No engine, no library, no build: just JavaScript and WGSL shaders you can open and read.",
+			ja: '撃ち抜けるスモーク、自分の空を持つ小さな月、そして棒から逃げていく霧。ボリューメトリック効果についての動画のために作った三つのシーンで、すべてこのブラウザの中で動きます。エンジンもライブラリもビルドもなし。開いて読める JavaScript と WGSL シェーダーだけです。',
+		},
+		goPlanet: { fr: 'Aller sur la petite planète →', en: 'Fly to the tiny planet →', ja: '小さな惑星へ →' },
+		readCode: { fr: 'Lire le code', en: 'Read the code', ja: 'コードを読む' },
+		caption: { fr: 'petite planète · nuages en 320×180×96 froxels', en: 'tiny planet · clouds in 320×180×96 froxels', ja: '小さな惑星 · 雲は 320×180×96 フロクセル' },
+		altPlanet: {
+			fr: document.querySelector('[data-i18n-alt=altPlanet]').alt,
+			en: 'A tiny pastel moon seen from orbit, half lit, with a blue atmosphere and small clouds around it',
+			ja: '軌道から見た、半分だけ光が当たったパステルカラーの小さな月。青い大気と小さな雲に包まれている',
+		},
+		scenesEyebrow: { fr: 'Les scènes', en: 'The scenes', ja: 'シーン' },
+		scenesTitle: { fr: 'Choisissez-en une et cassez-la', en: 'Pick one and break it', ja: '好きなのを選んで、<wbr>壊してみてください' },
+		noGpu: {
+			fr: document.querySelector('#nogpu').innerHTML,
+			en: 'Your browser doesn\'t have WebGPU, so the scenes won\'t start. Try a recent Chrome or Edge, Safari 26+ or a recent Firefox (on Linux, Chrome may need <code>chrome://flags</code> → "Unsafe WebGPU Support").',
+			ja: 'このブラウザには WebGPU がないので、シーンが起動しません。最新の Chrome か Edge、Safari 26 以降、または最新の Firefox を試してください（Linux の Chrome では <code>chrome://flags</code> →「Unsafe WebGPU Support」が必要な場合があります）。',
+		},
+		open: { fr: 'Ouvrir la scène →', en: 'Open the scene →', ja: 'シーンを開く →' },
+		smokeTitle: { fr: 'Fumée CS2', en: 'CS2 smoke', ja: 'CS2 スモーク' },
+		smokeText: {
+			fr: document.querySelector('[data-i18n=smokeText]').innerHTML,
+			en: "A voxel grid fixed to the map. The smoke floods the room cell by cell until its volume budget is spent, then it's ray-marched. Shoot through it, throw an HE, and watch the hole close.",
+			ja: 'マップに固定されたボクセルグリッド。スモークは体積の予算を使い切るまで部屋をセルごとに埋めていき、それをレイマーチングで描きます。撃ち抜いたり HE を投げたりして、穴がふさがるのを見てください。',
+		},
+		smokeTags: { fr: tags('voxels de 0,1 m', 'remplissage', 'ray march'), en: tags('voxels 0.1 m', 'flood fill', 'ray march'), ja: tags('0.1 m ボクセル', 'フラッドフィル', 'レイマーチ') },
+		altSmoke: {
+			fr: document.querySelector('[data-i18n-alt=altSmoke]').alt,
+			en: 'A round white smoke cloud in a grey test room, with a bullet hole through it',
+			ja: 'グレーのテスト部屋に浮かぶ丸くて白いスモーク。弾の穴が開いている',
+		},
+		planetTitle: { fr: 'Petite planète', en: 'Tiny planet', ja: '小さな惑星' },
+		planetText: {
+			fr: document.querySelector('[data-i18n=planetText]').innerHTML,
+			en: "Air and clouds in two grids shaped like the camera's view: a coarse one for the sky, a fine one for the clouds. Swap their sizes live with <kbd>R</kbd> and <kbd>T</kbd> and see what it costs.",
+			ja: '空気と雲を、カメラの視界の形をした二つのグリッドに入れています。空には粗いグリッド、雲には細かいグリッド。<kbd>R</kbd> と <kbd>T</kbd> でサイズをその場で切り替えて、どれだけ重くなるか見てみてください。',
+		},
+		planetTags: { fr: tags('froxels', 'Hillaire 2020', 'nuages Nubis'), en: tags('froxels', 'Hillaire 2020', 'Nubis clouds'), ja: tags('フロクセル', 'Hillaire 2020', 'Nubis の雲') },
+		altSunset: {
+			fr: document.querySelector('[data-i18n-alt=altSunset]').alt,
+			en: 'Big soft clouds over a blue sky with the sun between them, seen from the ground of the tiny planet',
+			ja: '小さな惑星の地面から見上げた、青空に浮かぶ大きくやわらかな雲と、その間の太陽',
+		},
+		fogTitle: { fr: 'Brouillard au sol', en: 'Ground fog', ja: '地面の霧' },
+		fogText: {
+			fr: document.querySelector('[data-i18n=fogText]').innerHTML,
+			en: 'No volume at all! Sixteen flat sheets over the floor, pushed around by a tiny 2D fluid sim that follows the hero. Dash through it and the fog flows around the trees.',
+			ja: 'ボリュームはまったくなし！地面の上に重ねた16枚の板を、主人公についてくる小さな2D流体シミュレーションが押し動かします。ダッシュで突っ込むと、霧は木をよけて流れます。',
+		},
+		fogTags: { fr: tags('fluide 2D', 'compute', '16 plans'), en: tags('2D fluid', 'compute', '16 sheets'), ja: tags('2D 流体', 'コンピュート', '16枚の板') },
+		altFog: {
+			fr: document.querySelector('[data-i18n-alt=altFog]').alt,
+			en: 'A small capsule hero standing in thick night fog between standing stones, the fog cleared around it',
+			ja: '夜の濃い霧の中、立石の間に立つカプセル型の小さな主人公。まわりの霧が晴れている',
+		},
+		builtEyebrow: { fr: "Comment c'est fait", en: "How it's built", ja: '作り方' },
+		builtTitle: { fr: 'Assez petit pour être lu en une soirée', en: 'Small enough to read in an evening', ja: 'ひと晩で読める小ささ' },
+		fact1: {
+			fr: document.querySelector('[data-i18n=fact1]').innerHTML,
+			en: '<b>No engine</b><p>About 4,600 lines of JavaScript and WGSL for the three scenes and what they share. Every volume, every grid, every shader is in the repo.</p>',
+			ja: '<b>エンジンなし</b><p>三つのシーンと共通部分で、JavaScript と WGSL が約4,600行。ボリュームもグリッドもシェーダーも、全部リポジトリにあります。</p>',
+		},
+		fact2: {
+			fr: document.querySelector('[data-i18n=fact2]').innerHTML,
+			en: '<b>No build</b><p>The repo is the website. Plain ES modules and <code>.wgsl</code> files, served as they are by GitHub Pages.</p>',
+			ja: '<b>ビルドなし</b><p>リポジトリがそのままサイトです。ES モジュールと <code>.wgsl</code> ファイルを、GitHub Pages がそのまま配信しています。</p>',
+		},
+		fact3: {
+			fr: document.querySelector('[data-i18n=fact3]').innerHTML,
+			en: "<b>Tested on the GPU</b><p>Each scene has checks that run in headless Chrome and read the GPU's results back: the smoke's volume, the fog's flow, the sky's tables.</p>",
+			ja: '<b>GPU でテスト</b><p>各シーンにはヘッドレス Chrome で動くテストがあり、GPU の結果を読み戻して確かめます。スモークの体積、霧の流れ、空のテーブルなど。</p>',
+		},
+		story: {
+			fr: document.querySelector('[data-i18n=story]').innerHTML,
+			en: "Why not Godot? I started there, and it was going well until I wanted to put the scenes on this page: Godot's web export has no compute shaders. So I threw it away and rewrote all three in raw WebGPU. Honestly, the code got smaller.",
+			ja: 'なぜ Godot じゃないの？最初は Godot で作っていて順調だったのですが、このページに載せようとしたところで、Godot の Web 書き出しにはコンピュートシェーダーがないと分かりました。なので全部捨てて、三つとも素の WebGPU で書き直しました。正直、コードは小さくなりました。',
+		},
+		keys: {
+			fr: document.querySelector('[data-i18n=keys]').innerHTML,
+			en: 'In every scene <kbd>H</kbd> hides the HUD. Each one also shows its GPU time per pass, so you can see what your graphics card thinks of it.',
+			ja: 'どのシーンでも <kbd>H</kbd> で HUD を隠せます。パスごとの GPU 時間も表示されるので、あなたのグラフィックカードがどう思っているか分かります。',
+		},
+		video: { fr: 'La vidéo arrive, restez connectés !', en: 'The video is on its way, stay tuned!', ja: '動画は準備中です。お楽しみに！' },
+	}, 'Volumetrics lab · Eymeric Chauchat');
+</script>
 </html>

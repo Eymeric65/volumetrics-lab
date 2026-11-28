@@ -17,12 +17,12 @@ Three ways to fake a volume, each in its own space:
 ## Repo
 
 - Each scene is a page: `python3 -m http.server` at the root, then `/smoke/`, `/planet/`, `/fog/`.
-- Footage: V records the canvas to a .webm (fixed 60 fps steps while recording).
+- Footage: screen capture (OBS); `?clean` hides the HUD.
 - Checks: `node tests/run.mjs <scene> [shot.png]` runs the scene's test mode in headless Chrome
   (CPU WebGPU), prints its checks, exits 1 on a failure, a WGSL error or a GPU validation error.
 
 ```
-common/   app.js (loop, HUD, recording, test mode), gpu.js (device, WGSL #include, uniforms,
+common/   app.js (loop, HUD, languages, test mode), gpu.js (device, WGSL #include, uniforms,
           timers), math.js, input.js, noise.js + noise.wgsl (the shared tileable 3D noise)
 smoke/    grid.js, fill_worker.js, volume.js, smoke.wgsl, raymarch.wgsl, level.js
 planet/   planet_mesh.js, camera.js, volumes.js, shaders/ (luts, air, clouds, ground, composite)

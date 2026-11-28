@@ -39,4 +39,4 @@ Controls are on screen:
 | J | ray jitter on/off |
 | WASD Space Shift | walk, jump, run |
 | F | fly (Space / C up and down) |
-| [ ] / H / V | turn the sun, hide the HUD, record a .webm |
+| [ ] / H | turn the sun, hide the HUD |

@@ -9,11 +9,23 @@
 import { start } from '../../common/app.js';
 import { makeNoise } from '../../common/noise.js';
 import { Input } from '../../common/input.js';
+import { lang, setLang, t, keys, keyName } from '../../common/i18n.js';
 import { OrbitCamera } from '../../planet/camera.js';
 import { perspective, viewMatrix, multiply, invert, lookAxes } from '../../common/math.js';
 
 start(class {
 	constructor(app) { this.app = app; }
+	// French unless asked; t() falls back to English; keys named by their place on the keyboard.
+	languages(test) {
+		test.check(lang() === (new URLSearchParams(location.search).get('lang') ?? 'fr'), `language ${lang()} (French by default)`);
+		const saved = lang();
+		setLang('ja');
+		test.check(t({ fr: 'a', en: 'b', ja: 'c' }) === 'c' && t({ fr: 'a', en: 'b' }) === 'b', 'ja picked, English when missing');
+		test.check(new URLSearchParams(location.search).get('lang') === 'ja' && document.documentElement.lang === 'ja', 'the address and <html lang> follow');
+		setLang(saved);
+		test.check(keyName('Digit1') === '1' && /^[A-Z]$/.test(keyName('KeyW')) && keys({ en: '{KeyH} hide' }).endsWith(' hide'), `key names (${keyName('KeyW')}${keyName('KeyA')}${keyName('KeyS')}${keyName('KeyD')})`);
+	}
+
 	// Mouse buttons reach the planet's camera: right drag turns the view, left drag moves.
 	mouse(test) {
 		const canvas = document.createElement('canvas');
@@ -42,6 +54,7 @@ start(class {
 		const id = multiply(m, invert(m));
 		test.check(id.every((v, i) => Math.abs(v - (i % 5 === 0 ? 1 : 0)) < 1e-4), 'matrix inverse');
 		this.mouse(test);
+		this.languages(test);
 		const N = 64;
 		const noise = await makeNoise(device, N);
 		const buf = device.createBuffer({ size: N * N * N * 4, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });

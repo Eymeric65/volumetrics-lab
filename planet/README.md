@@ -37,4 +37,4 @@ node tests/run.mjs planet shot.png "shot=sunset"   # checks + a screenshot (head
 | G | outline the cells: air grid, cloud grid |
 | R / T | cloud grid 192×108×128 → 640×360×192 / air grid 64×36×32 → 256×144×64, while running |
 | [ ] / O | coverage / cloud octaves on or off |
-| H / V | hide the HUD / record the canvas to a .webm |
+| H | hide the HUD |

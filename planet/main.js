@@ -1,6 +1,7 @@
 // The tiny planet: the moon, the camera, the sun going round, the two froxel grids and the
 // full-screen pass that reads them. Also the HUD, the reveal keys and the test mode.
 import { start } from '../common/app.js';
+import { keys } from '../common/i18n.js';
 import { shader, texture, bindGroup, Uniforms } from '../common/gpu.js';
 import { makeNoise } from '../common/noise.js';
 import { perspective, viewMatrix, multiply, invert, normalize, dot, cross, length, sub } from '../common/math.js';
@@ -9,9 +10,17 @@ import { OrbitCamera } from './camera.js';
 import { Volumes, AIR_PRESETS, CLOUD_PRESETS, PARAMS_ROWS } from './volumes.js';
 
 const OVERLAYS = ['off', 'air grid', 'cloud grid'];
-const HELP = `LMB drag / WASD move, RMB drag look, wheel altitude
-Q E sun, P pause sun and wind, [ ] coverage, R / T cloud / air grid size
-1 air only, 2 clouds only, 3 both, O cloud octaves, G show the grid cells, H hide, V record`;
+const HELP = {
+	fr: `Glisser clic gauche / {KeyW}{KeyA}{KeyS}{KeyD} se déplacer, glisser clic droit regarder, molette altitude
+{KeyQ} {KeyE} soleil, {KeyP} pause soleil et vent, {BracketLeft} {BracketRight} couverture nuageuse, {KeyR} / {KeyT} taille des grilles nuages / air
+{Digit1} air seul, {Digit2} nuages seuls, {Digit3} les deux, {KeyO} octaves des nuages, {KeyG} voir les cellules, {KeyH} cacher`,
+	en: `LMB drag / {KeyW}{KeyA}{KeyS}{KeyD} move, RMB drag look, wheel altitude
+{KeyQ} {KeyE} sun, {KeyP} pause sun and wind, {BracketLeft} {BracketRight} coverage, {KeyR} / {KeyT} cloud / air grid size
+{Digit1} air only, {Digit2} clouds only, {Digit3} both, {KeyO} cloud octaves, {KeyG} show the grid cells, {KeyH} hide`,
+	ja: `左ドラッグ / {KeyW}{KeyA}{KeyS}{KeyD} 移動、右ドラッグ 見回す、ホイール 高度
+{KeyQ} {KeyE} 太陽、{KeyP} 太陽と風を一時停止、{BracketLeft} {BracketRight} 雲量、{KeyR} / {KeyT} 雲 / 空気グリッドのサイズ
+{Digit1} 空気のみ、{Digit2} 雲のみ、{Digit3} 両方、{KeyO} 雲のオクターブ、{KeyG} グリッドのセルを表示、{KeyH} 隠す`,
+};
 
 // Camera presets for the test screenshots: altitude, sun angle, tilt, move (forward, right), overlay, face the sun.
 const SHOTS = {
@@ -166,7 +175,7 @@ class PlanetScene {
 		app.hud(`${app.fps.toFixed(0)} fps   altitude ${camera.altitude.toFixed(1)} m   ${layers}   coverage ${v.coverage.toFixed(2)}   octaves ${v.octavesOn ? 'on' : 'off'}   cells: ${OVERLAYS[this.overlay]}
 air grid ${size(v.airSize)}   cloud grid ${size(v.cloudSize)}   range ${v.range.near.toFixed(1)} – ${v.range.far.toFixed(1)} m, exponent ${v.range.exponent.toFixed(2)}
 GPU: ${app.timer.text()}
-${HELP}`);
+${keys(HELP)}`);
 	}
 
 	// ---- test mode (node tests/run.mjs planet [shot.png] [shot=orbit]) ----
