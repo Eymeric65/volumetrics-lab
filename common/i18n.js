@@ -12,6 +12,14 @@ const STORE = 'volumetrics-lab.lang';
 
 let current = pick();
 const listeners = new Set();
+document.documentElement.lang = current;
+
+// The lab's header (<cq-bar>, eymeric.me's kit) asks for a language: switch in place.
+addEventListener('cq-lang', (e) => {
+	if (!(e.detail?.lang in LANGS)) return;
+	e.preventDefault();
+	setLang(e.detail.lang);
+});
 
 function pick() {
 	const asked = new URLSearchParams(location.search).get('lang');
@@ -65,29 +73,6 @@ export function keyName(code) {
 // '{KeyW}{KeyA}{KeyS}{KeyD} move' -> 'ZQSD move' on AZERTY.
 export function keys(text) {
 	return t(text).replace(/\{(\w+)\}/g, (_, code) => keyName(code));
-}
-
-// ---- switcher ----
-
-// FR / EN / 日本語 buttons, the current one pressed.
-export function switcher() {
-	const nav = document.createElement('nav');
-	nav.className = 'langs';
-	nav.setAttribute('aria-label', 'Language');
-	const draw = () => {
-		nav.replaceChildren(...Object.entries(LANGS).map(([code, label]) => {
-			const b = document.createElement('button');
-			b.type = 'button';
-			b.lang = code;
-			b.textContent = label;
-			b.setAttribute('aria-pressed', code === current);
-			b.addEventListener('click', () => { b.blur(); setLang(code); });  // no focus left for Space to press
-			return b;
-		}));
-	};
-	draw();
-	onLang(draw);
-	return nav;
 }
 
 // Fills every [data-i18n="key"] with texts[key] (HTML), now and on every change.

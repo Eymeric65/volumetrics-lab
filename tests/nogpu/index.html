@@ -28,7 +28,7 @@
 	c(await until(() => hd.documentElement.classList.contains('no-webgpu')), 'home: WebGPU found missing (navigator.gpu but no adapter)');
 	const banner = hd.querySelector('#nogpu');
 	c(banner.offsetHeight > 0 && banner.textContent.includes('WebGPU ne marche pas'), 'home: the banner shows, in French');
-	const header = hd.querySelector('header').getBoundingClientRect(), b = banner.getBoundingClientRect(), h1 = hd.querySelector('h1').getBoundingClientRect();
+	const header = hd.querySelector('cq-bar').getBoundingClientRect(), b = banner.getBoundingClientRect(), h1 = hd.querySelector('h1').getBoundingClientRect();
 	c(b.top >= header.bottom && b.top - header.bottom < 40 && b.bottom < h1.top, `home: the banner sits right under the header (${Math.round(b.top - header.bottom)} px)`);
 	const ways = [...hd.querySelectorAll('a[data-scene]')];
 	c(ways.length === 5 && ways.every((a) => !a.hasAttribute('href') && a.getAttribute('aria-disabled') === 'true'), `home: the ${ways.length} links into scenes are off`);
@@ -38,11 +38,16 @@
 
 	const scene = frame('scene'), sd = scene.document;
 	c(await until(() => sd.querySelector('#error')), 'scene: the error shows');
-	const back = sd.querySelector('#back'), button = sd.querySelector('#error .button');
-	c(clicked(scene, back)?.closest('#back') === back, 'scene: a click on the top right back button reaches it');
+	const button = sd.querySelector('#error .button');
+	// The lab's header comes from eymeric.me's kit: checked when it loaded (needs the network).
+	const bar = sd.querySelector('cq-bar');
+	const barUp = await until(() => bar?.shadowRoot?.querySelector('.langs button'), 4000);
+	if (barUp) {
+		c(clicked(scene, bar.shadowRoot.querySelector('.lab')) === bar, "scene: a click on the header's way back reaches it");
+		c(clicked(scene, bar.shadowRoot.querySelector('.langs button')) === bar, "scene: the header's language switch stays clickable");
+	} else console.log('skip  the lab header (the kit from eymeric.me did not load)');
 	c(button && clicked(scene, button) === button && new URL(button.href).pathname === new URL('../../', location.href).pathname, `scene: the error's "${button?.textContent}" goes to the lab`);
 	c(sd.querySelector('#error').textContent.includes("doesn't work in this browser"), 'scene: the error explains, in English');
-	c(clicked(scene, sd.querySelector('.langs button'))?.tagName === 'BUTTON', 'scene: the language switcher stays clickable');
 
 	console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
 	console.log('TEST DONE');
