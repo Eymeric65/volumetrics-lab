@@ -53,7 +53,7 @@ const hsv = (h, s, v) => [5, 3, 1].map((n) => {
 const marchRes = (s) => s === 1 ? 'full res' : `1/${s} res (1/${s * s} of the rays)`;
 
 const GRAVITY = [0, -9.8, 0];
-const SHAPE_NAMES = [null, ...Object.keys(SHAPES)];  // null: a free smoke, it floods the nearest cells
+const SHAPE_NAMES = [null, ...Object.keys(SHAPES)];  // null: the round smoke, the nearest cells first
 
 // A grenade in flight: a ballistic arc from the hand to `via` (or straight to `target`), then, with
 // a `via`, a drop to `target`. pos(t) is null once it has landed.
@@ -337,7 +337,7 @@ class SmokeScene {
 		const g = this.grid;
 		this.app.hud([
 			`budget ${this.volumeM3.toFixed(0)} m³ = ${Math.round(this.volumeM3 / g.cell ** 3)} cells of ${g.cell.toFixed(2)} m   shape ${this.shape ?? 'free'}`,
-			`smoke ${g.usedM3().toFixed(2)} m³ (${g.filled.length} cells)${g.sealed ? this.shape ? '  CUT by the map' : '  SEALED: ran out of space' : ''}`,
+			`smoke ${g.usedM3().toFixed(2)} m³ (${g.filled.length} cells)${g.sealed ? '  SEALED: ran out of space' : ''}`,
 			`${this.bakeStats}   ${this.stats}`,
 			`door ${this.level.doorClosed ? 'closed' : 'open'}   voxels ${['off', 'smoke', 'smoke + map'][this.voxels]}   x-ray ${this.xray}   jitter ${this.volume.jitter}   ${this.app.fps.toFixed(0)} fps`,
 			`march ${marchRes(this.volume.scale)}, box ${this.volume.tight ? 'the smoke' : 'the whole grid'}   GPU ${this.app.timer.text()}`,

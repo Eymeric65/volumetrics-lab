@@ -96,7 +96,7 @@ export class SmokeGrid {
 
 	// Starts a fill on the worker; `onReady` fires when it is on the GPU. A request made while
 	// one runs replaces any earlier waiting one. `shape`: a key of fill_worker.js's SHAPES, or
-	// null for a free smoke.
+	// null for the round one.
 	requestFill(seed, volume, shape = null) {
 		if (this.task) {
 			this.pending = [seed, volume, shape];

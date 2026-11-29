@@ -14,9 +14,10 @@ own cells). A throw floods the volume budget from the landing point on a Web Wor
 (`fill_worker.js`), nearest cells first. The distance is a fast march (eikonal), not a graph
 search over neighbours, which grows a faceted polyhedron (a "diamond"): the front is round.
 A second march gives each cell its depth from the smoke's open edge (walls are not edges).
-T gives the smoke a shape instead (cube, cone, heart): the flood only enters the cells inside it,
-so it still grows from the landing point and stops at walls, and the second march finds its edge.
-The budget sets the shape's size: 27 m³ is a 3 m cube.
+T gives the smoke a shape instead (cube, cone, heart). The shape is the flood's cost, not a wall:
+the smoke always takes the reachable cell that the smallest such shape holds, until the budget is
+spent. In the open that is the shape, at the size the budget gives it (27 m³: a 3 m cube). In the
+bunker it still fills the chamber, squeezes through the tunnel and goes on outside.
 
 - `smoke.wgsl` ray-marches that smooth field up to the level's depth buffer, only through the
   smoke's bounding box (its cells plus the 0.3 m the warp and the blend can reach: about 58 m³
