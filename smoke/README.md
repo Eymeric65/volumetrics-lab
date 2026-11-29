@@ -14,6 +14,13 @@ own cells). A throw floods the volume budget from the landing point on a Web Wor
 (`fill_worker.js`), nearest cells first. The distance is a fast march (eikonal), not a graph
 search over neighbours, which grows a faceted polyhedron (a "diamond"): the front is round.
 A second march gives each cell its depth from the smoke's open edge (walls are not edges).
+T gives the smoke a shape instead (cube, cone, heart). The shape is the flood's cost, not a wall:
+a cell costs the size the shape must grow to, from where it stands, to hold it, and the smoke
+always takes the cheapest reachable cell until the budget is spent. In the open that is the shape,
+at the size the budget gives it (27 m³: a 3 m cube). The cost follows the smoke's path, as the
+round smoke's distance does: a cell the standing point can't see is measured from the cell the
+smoke came through. So in the bunker the shape fills the chamber, squeezes through the tunnel and
+forms again at its mouth.
 
 - `smoke.wgsl` ray-marches that smooth field up to the level's depth buffer, only through the
   smoke's bounding box (its cells plus the 0.3 m the warp and the blend can reach: about 58 m³
@@ -37,6 +44,7 @@ Controls are on screen:
 | 1 2 3 4 5 | sealed room (27 m³ = the cube), yard, corridor, doorway, bunker |
 | R | rethrow |
 | - / = | budget ∓1 m³ (shift: 10), rethrows |
+| T | shape: free, cube, cone, heart, rethrows |
 | LMB / Q | bullet (0.3 m, 2 s) / HE (4.5 m, 4 s): carved, grows back |
 | G / B / X | door, voxel view (Godot: V), x-ray (hide the walls) |
 | J | ray jitter on/off |
