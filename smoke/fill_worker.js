@@ -3,30 +3,57 @@
 // Worker (Godot: a WorkerThreadPool task); the main thread imports fill() too, for the blocking
 // fills of the tests.
 
+// The shapes a smoke can be given instead of flooding freely. Each is negative inside, for a point
+// in the shape's own units: y up, the origin where the shape stands. Only the sign is used, to
+// mask the flood: the depth from the edge is the second march's, as for a free smoke.
+export const SHAPES = {
+	cube: ([x, y, z]) => Math.max(Math.abs(x) - 0.5, Math.abs(y - 0.5) - 0.5, Math.abs(z) - 0.5),
+	// Base radius 0.5, apex at y = 1.
+	cone: ([x, y, z]) => Math.max(-y, Math.hypot(x, z) - 0.5 * (1 - y)),
+	// The sextic heart (x² + 9/4 z² + u² - 1)³ = (x² + 9/80 z²) u³, on its tip, facing +z.
+	heart: ([x, y, z]) => {
+		const u = y - 1, a = x * x + 2.25 * z * z + u * u - 1;
+		return a * a * a - (x * x + 0.1125 * z * z) * u * u * u;
+	},
+};
+// Their volume in those units (the heart's is measured), so the budget sets the size.
+const SHAPE_VOLUME = { cube: 1, cone: Math.PI / 12, heart: 3.345 };
+const SHAPE_BOUND = [[-1.2, 0, -1.2], [1.2, 2.3, 1.2]];  // holds each of them
+
 // `solid` is the worker's own copy of the map. Returns the arrival distance per cell, the smoke
 // cells in fill order, and the RG8 texture: R distance to the open edge / edgeRange,
-// G arrival / maxArrival.
-export function fill({ seed, volume, solid: map, dims, origin, cell, edgeRange }) {
+// G arrival / maxArrival. With a `shape` (a key of SHAPES) the smoke fills that shape, sized to
+// hold `volume`, instead of the nearest cells: `sealed` then says the map cut some of it off.
+export function fill({ seed, volume, shape, solid: map, dims, origin, cell, edgeRange }) {
 	const t0 = performance.now();
 	const [nx, ny, nz] = dims;
 	const index = (c) => c[0] + nx * (c[1] + ny * c[2]);
 	const inside = (c) => c[0] > 0 && c[1] > 0 && c[2] > 0 && c[0] < nx - 1 && c[1] < ny - 1 && c[2] < nz - 1;
-	const budget = Math.round(volume / cell ** 3);
+	let budget = Math.round(volume / cell ** 3);
 	const start = seed.map((v, k) => Math.floor((v - origin[k]) / cell));
 	while (inside(start) && map[index(start)]) start[1]++;
+	let blocked = map, from = seed;
+	if (shape && inside(start)) {
+		// A shaped smoke stands on the floor under the landing point, and grows from there.
+		while (!map[index(start) - nx]) start[1]--;
+		const floor = origin[1] + start[1] * cell;
+		from = [seed[0], floor + 0.5 * cell, seed[2]];
+		const size = Math.cbrt(volume / SHAPE_VOLUME[shape]);
+		({ blocked, cells: budget } = shapeMask(SHAPES[shape], size, [seed[0], floor, seed[2]], map, dims, origin, cell));
+	}
 	let flood = { out: new Float32Array(0), order: new Int32Array(0) };
 	if (inside(start)) {
 		// The first cells get their exact distance to the landing point, the march does the rest.
 		const seeds = [], dists = [];
 		for (let dz = -2; dz <= 2; dz++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
 			const c = [start[0] + dx, start[1] + dy, start[2] + dz];
-			const d = Math.hypot(...c.map((v, k) => origin[k] + (v + 0.5) * cell - seed[k]));
-			if (inside(c) && !map[index(c)] && d <= 2 * cell) {
+			const d = Math.hypot(...c.map((v, k) => origin[k] + (v + 0.5) * cell - from[k]));
+			if (inside(c) && !blocked[index(c)] && d <= 2 * cell) {
 				seeds.push(index(c));
 				dists.push(d);
 			}
 		}
-		flood = march(map, seeds, dists, budget, Infinity, dims, cell);
+		flood = march(blocked, seeds, dists, budget, Infinity, dims, cell);
 	}
 	const { order, out: dist } = flood;
 	const last = order.length ? Math.max(dist[order[order.length - 1]], cell) : cell;
@@ -61,6 +88,23 @@ export function fill({ seed, volume, solid: map, dims, origin, cell, edgeRange }
 	// World bounds: the lowest cell's min corner to the highest cell's max corner. null: no smoke.
 	const box = order.length ? [lo.map((v, k) => origin[k] + v * cell), hi.map((v, k) => origin[k] + (v + 1) * cell)] : null;
 	return { arrival: dist, filled: order, maxArrival: last, sealed: order.length < budget, rg, box, ms: performance.now() - t0 };
+}
+
+// What the flood of a shaped smoke may not enter: the map, and every cell whose centre is outside
+// the shape `f`, `size` metres per unit, standing at `at`. `cells` counts the shape's cells, the
+// solid ones too.
+function shapeMask(f, size, at, map, dims, origin, cell) {
+	const blocked = new Uint8Array(map.length).fill(1);
+	const [lo, hi] = SHAPE_BOUND.map((b) => b.map((v, k) => Math.floor((at[k] + v * size - origin[k]) / cell)));
+	const from = lo.map((v) => Math.max(v, 1)), to = hi.map((v, k) => Math.min(v, dims[k] - 2));
+	let cells = 0;
+	for (let z = from[2]; z <= to[2]; z++) for (let y = from[1]; y <= to[1]; y++) for (let x = from[0]; x <= to[0]; x++) {
+		if (f([x, y, z].map((v, k) => (origin[k] + (v + 0.5) * cell - at[k]) / size)) >= 0) continue;
+		const i = x + dims[0] * (y + dims[1] * z);
+		cells++;
+		if (!map[i]) blocked[i] = 0;
+	}
+	return { blocked, cells };
 }
 
 // Fast marching (first-order eikonal): the distance from `seeds` through the cells where

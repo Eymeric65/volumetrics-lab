@@ -6,6 +6,7 @@ import { makeNoise } from '../common/noise.js';
 import { add, sub, scale, length, perspective, viewMatrix, multiply, invert } from '../common/math.js';
 import { Level, Player, BOXES, HATCH, DOOR, PRESETS, PRESET_VIA } from './level.js';
 import { SmokeGrid } from './grid.js';
+import { SHAPES } from './fill_worker.js';
 import { SmokeVolume, SCALES } from './volume.js';
 import { runTests } from './test.js';
 import { keys } from '../common/i18n.js';
@@ -13,15 +14,15 @@ import { keys } from '../common/i18n.js';
 const HELP = {
 	fr: `Clic droit / {KeyE} lancer   1-5 préréglages   {KeyR} relancer   {Minus} {Equal} budget (Maj x10)
 Clic gauche tirer   {KeyQ} HE   {KeyG} porte   {KeyB} voxels   {KeyX} rayons X   {KeyJ} jitter
-{KeyK} résolution du ray marching   {KeyO} boîte : la fumée / toute la grille
+{KeyT} forme (libre, cube, cône, cœur)   {KeyK} résolution du ray marching   {KeyO} boîte : la fumée / toute la grille
 {KeyF} voler (Espace / {KeyC})   {BracketLeft} {BracketRight} soleil   {KeyH} cacher   Échap souris`,
 	en: `RMB / {KeyE} throw   1-5 presets   {KeyR} rethrow   {Minus} {Equal} budget (Shift x10)
 LMB shoot   {KeyQ} HE   {KeyG} door   {KeyB} voxels   {KeyX} x-ray   {KeyJ} jitter
-{KeyK} march resolution   {KeyO} march box: the smoke / the whole grid
+{KeyT} shape (free, cube, cone, heart)   {KeyK} march resolution   {KeyO} march box: the smoke / the whole grid
 {KeyF} fly (Space / {KeyC})   {BracketLeft} {BracketRight} sun   {KeyH} hide this   Esc mouse`,
 	ja: `右クリック / {KeyE} 投げる   1-5 プリセット   {KeyR} 投げ直す   {Minus} {Equal} 予算 (Shift で x10)
 左クリック 撃つ   {KeyQ} HE   {KeyG} ドア   {KeyB} ボクセル   {KeyX} 透視   {KeyJ} ジッター
-{KeyK} レイマーチの解像度   {KeyO} 範囲: 煙だけ / グリッド全体
+{KeyT} 形 (自由、立方体、円錐、ハート)   {KeyK} レイマーチの解像度   {KeyO} 範囲: 煙だけ / グリッド全体
 {KeyF} 飛行 (Space / {KeyC})   {BracketLeft} {BracketRight} 太陽   {KeyH} 隠す   Esc マウス`,
 };
 
@@ -52,6 +53,7 @@ const hsv = (h, s, v) => [5, 3, 1].map((n) => {
 const marchRes = (s) => s === 1 ? 'full res' : `1/${s} res (1/${s * s} of the rays)`;
 
 const GRAVITY = [0, -9.8, 0];
+const SHAPE_NAMES = [null, ...Object.keys(SHAPES)];  // null: a free smoke, it floods the nearest cells
 
 // A grenade in flight: a ballistic arc from the hand to `via` (or straight to `target`), then, with
 // a `via`, a drop to `target`. pos(t) is null once it has landed.
@@ -78,6 +80,7 @@ class Grenade {
 
 class SmokeScene {
 	volumeM3 = 27;
+	shape = null;  // one of SHAPE_NAMES
 	bulletRadius = 0.3;
 	bulletRegrow = 2;
 	heRadius = 4.5;
@@ -145,7 +148,7 @@ class SmokeScene {
 	// The fill runs on a worker; the smoke pops when it is done (rethrows, budget changes, tests).
 	throwAt(point) {
 		this.seedPoint = point;
-		this.grid.requestFill(point, this.volumeM3);
+		this.grid.requestFill(point, this.volumeM3, this.shape);
 	}
 
 	// A thrown grenade: it flies from the hand to `point` (through `via` when it has to come in from
@@ -186,6 +189,11 @@ class SmokeScene {
 
 	setVolume(m3) {
 		this.volumeM3 = Math.max(m3, 1);
+		if (this.seedPoint) this.throwAt(this.seedPoint);
+	}
+
+	setShape(shape) {
+		this.shape = shape;
 		if (this.seedPoint) this.throwAt(this.seedPoint);
 	}
 
@@ -240,6 +248,7 @@ class SmokeScene {
 			if (hit) this.volume.addHole(hit.position, hit.position, this.heRadius, this.heRegrow);
 		}
 		if (input.hit('KeyR') && this.seedPoint) this.throwAt(this.seedPoint);
+		if (input.hit('KeyT')) this.setShape(SHAPE_NAMES[(SHAPE_NAMES.indexOf(this.shape) + 1) % SHAPE_NAMES.length]);
 		if (input.hit('KeyG')) this.toggleDoor();
 		if (input.hit('KeyB')) {
 			this.voxels = (this.voxels + 1) % 3;
@@ -327,8 +336,8 @@ class SmokeScene {
 	hud() {
 		const g = this.grid;
 		this.app.hud([
-			`budget ${this.volumeM3.toFixed(0)} m³ = ${Math.round(this.volumeM3 / g.cell ** 3)} cells of ${g.cell.toFixed(2)} m`,
-			`smoke ${g.usedM3().toFixed(2)} m³ (${g.filled.length} cells)${g.sealed ? '  SEALED: ran out of space' : ''}`,
+			`budget ${this.volumeM3.toFixed(0)} m³ = ${Math.round(this.volumeM3 / g.cell ** 3)} cells of ${g.cell.toFixed(2)} m   shape ${this.shape ?? 'free'}`,
+			`smoke ${g.usedM3().toFixed(2)} m³ (${g.filled.length} cells)${g.sealed ? this.shape ? '  CUT by the map' : '  SEALED: ran out of space' : ''}`,
 			`${this.bakeStats}   ${this.stats}`,
 			`door ${this.level.doorClosed ? 'closed' : 'open'}   voxels ${['off', 'smoke', 'smoke + map'][this.voxels]}   x-ray ${this.xray}   jitter ${this.volume.jitter}   ${this.app.fps.toFixed(0)} fps`,
 			`march ${marchRes(this.volume.scale)}, box ${this.volume.tight ? 'the smoke' : 'the whole grid'}   GPU ${this.app.timer.text()}`,
