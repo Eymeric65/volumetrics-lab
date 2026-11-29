@@ -92,7 +92,7 @@ export async function runTests(scene) {
 		test.check(bloom.length === 27000 - 1033 && early === 0, 'bunker: no leak, all the rest came out of the tunnel');
 		test.check(east > 15000, 'bunker: most of it blooms in front of the exit');
 
-		// Shaped smokes: the budget goes to the cells the smallest shape holds, standing on the floor.
+		// Shaped smokes: the budget goes to the cells the shape reaches first, standing on the floor.
 		fill('cube in the yard, 27 m3', yard, 27, 'cube');
 		test.check(grid.filled.length === 27000 && !grid.sealed && extent().every((v) => Math.abs(v - 3) < 1e-6), 'cube: 27 m³ is exactly a 3 m cube');
 		fill('cube in the room, 60 m3', roomCenter, 60, 'cube');
@@ -118,9 +118,11 @@ export async function runTests(scene) {
 			const cs = centers();
 			const chamber = cs.filter((p) => p[0] > -6.5 && p[0] < -5.5 && p[2] > -3 && p[2] < -2 && p[1] < 1).length;
 			const tunnel = cs.filter((p) => p[0] > -6 && p[0] < -4 && p[2] > -2 && p[2] < -0.6 && p[1] < 0.1).length;
-			console.log(`  chamber ${chamber}, tunnel ${tunnel}, ${cs.length - chamber - tunnel} cells beyond, extent ${extent().map((v) => v.toFixed(2))}`);
+			const east = cs.filter((p) => p[0] > -4).length;
+			console.log(`  chamber ${chamber}, tunnel ${tunnel}, ${cs.length - chamber - tunnel} cells beyond (${east} east of the block), extent ${extent().map((v) => v.toFixed(2))}`);
 			test.check(grid.filled.length === 27000 && !grid.sealed, `${shape} in the bunker: spends the whole budget`);
 			test.check(chamber === 1000 && tunnel === 33, `${shape} in the bunker: fills the chamber and the tunnel`);
+			test.check(east > 15000, `${shape} in the bunker: it forms again in front of the exit, not round the chamber`);
 		}
 
 		// --- test_smoke_scene.gd: every preset, the worker, a shot, an HE, the door, the voxel views.
@@ -208,8 +210,8 @@ export async function runTests(scene) {
 			scene.throwAt(bunker ? PRESETS.Digit5 : PRESETS.Digit2);
 			for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
 			volume.age = volume.growTime;
-			player.pos = bunker ? [2.5, 3.5, 4.5] : [-3, 2.2, 12];
-			player.lookAt(bunker ? [-5, 1.2, -2] : [-3, 2.2, 5.2]);
+			player.pos = bunker ? [3.5, 2.5, -1.2] : [-3, 2.2, 12];
+			player.lookAt(bunker ? [-4, 1.5, -1.2] : [-3, 2.2, 5.2]);
 			await frames(8);
 			scene.hud();
 			test.done();

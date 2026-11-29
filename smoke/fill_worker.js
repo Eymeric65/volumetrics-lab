@@ -17,11 +17,12 @@ export const SHAPES = {
 	},
 };
 const SHAPE_RADIUS = 2.6;  // none of them reaches further from its origin
+const STEEP = 100;
 
 // `solid` is the worker's own copy of the map. Returns the arrival distance per cell, the smoke
 // cells in fill order, and the RG8 texture: R distance to the open edge / edgeRange,
-// G arrival / maxArrival. With a `shape` (a key of SHAPES) the budget goes to the cells the
-// smallest such shape holds instead of the nearest ones (shapeFlood).
+// G arrival / maxArrival. With a `shape` (a key of SHAPES) the budget goes to the cells that
+// shape reaches first, growing along the smoke's path, instead of the nearest ones (shapeFlood).
 export function fill({ seed, volume, shape, solid: map, dims, origin, cell, edgeRange }) {
 	const t0 = performance.now();
 	const [nx, ny, nz] = dims;
@@ -88,27 +89,63 @@ export function fill({ seed, volume, shape, solid: map, dims, origin, cell, edge
 	return { arrival: dist, filled: order, maxArrival: last, sealed: order.length < budget, rg, box, ms: performance.now() - t0 };
 }
 
-// The cells of a shaped smoke: from `start`, always the reachable cell that the smallest shape
-// holds (gauge), until `budget` cells are taken. In the open that is the shape itself, at the size
-// that holds the budget. Where the map is in the way the smoke still spends all of it: it takes
-// the passage it needs, a tunnel however far out of the shape, and goes on beyond.
+// The cells of a shaped smoke: from `start`, always the cheapest reachable cell, until `budget`
+// cells are taken. A cell's cost is the size the shape must grow to, from the point it stands on,
+// to hold that cell (gauge). It is measured along the smoke's path, as the round smoke's distance
+// is: a cell the standing point can't see is measured from under the cell the smoke reached it
+// through, on top of what that one cost. So in the open the smoke is the shape, at the size that
+// holds the budget; out of a tunnel, the shape again, standing at the tunnel's mouth.
 // Returns the march's mask: 0 on the cells taken, 1 everywhere else.
 function shapeFlood(f, at, start, map, budget, dims, origin, cell) {
 	const [nx, ny] = dims;
-	const blocked = new Uint8Array(map.length).fill(1);
-	const seen = new Uint8Array(map.length);
+	const n = map.length;
+	const blocked = new Uint8Array(n).fill(1);
+	const cost = new Float64Array(n).fill(Infinity);
+	const from = new Int32Array(n).fill(-1);  // the standing point each cell's cost is measured from
+	const under = new Int32Array(n).fill(-1);  // the standing point under a cell, once it needed one
+	const points = [];  // x, y, z, the cost to get there
+	const stand = (x, y, z, c) => points.push(x, y, z, c) / 4 - 1;
+	const centre = (i) => [origin[0] + (i % nx + 0.5) * cell, origin[1] + (Math.floor(i / nx) % ny + 0.5) * cell,
+		origin[2] + (Math.floor(i / (nx * ny)) + 0.5) * cell];
+	// Whether the straight line from standing point `s` to `p` is clear of the map, sampled every
+	// half cell. The point is on a cell's floor: the line starts just above it.
+	const sees = (s, p) => {
+		const a = [points[s * 4], points[s * 4 + 1] + 1e-3 * cell, points[s * 4 + 2]];
+		const steps = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) / (0.5 * cell));
+		for (let k = 1; k < steps; k++) {
+			const q = a.map((v, m) => Math.floor((v + (p[m] - v) * k / steps - origin[m]) / cell));
+			if (map[q[0] + nx * (q[1] + ny * q[2])]) return false;
+		}
+		return true;
+	};
 	const heap = new MinHeap();
+	cost[start] = 0;
+	from[start] = stand(...at, 0);
 	heap.push(0, start);
-	seen[start] = 1;
-	for (let count = 0; heap.size && count < budget; count++) {
+	for (let count = 0; heap.size && count < budget;) {
+		const c = heap.cost[0];
 		const i = heap.pop();
+		if (!blocked[i] || c > cost[i]) continue;  // an older, dearer entry of a cell
 		blocked[i] = 0;
+		count++;
 		for (const step of [1, -1, nx, -nx, nx * ny, -nx * ny]) {
 			const j = i + step;
-			if (map[j] || seen[j]) continue;
-			seen[j] = 1;
-			const c = [j % nx, Math.floor(j / nx) % ny, Math.floor(j / (nx * ny))];
-			heap.push(gauge(f, ...c.map((v, k) => origin[k] + (v + 0.5) * cell - at[k])), j);
+			if (map[j] || !blocked[j] || from[j] === from[i]) continue;
+			const p = centre(j);
+			let s = from[i];
+			if (!sees(s, p)) {
+				if (under[i] < 0) {
+					const q = centre(i);
+					under[i] = stand(q[0], q[1] - 0.5 * cell, q[2], cost[i]);
+				}
+				s = under[i];
+			}
+			const t = points[s * 4 + 3] + gauge(f, p[0] - points[s * 4], p[1] - points[s * 4 + 1], p[2] - points[s * 4 + 2]);
+			if (t < cost[j]) {
+				cost[j] = t;
+				from[j] = s;
+				heap.push(t, j);
+			}
 		}
 	}
 	return blocked;
@@ -116,7 +153,7 @@ function shapeFlood(f, at, start, map, budget, dims, origin, cell) {
 
 // The size (metres per unit) at which the shape `f`, growing from its origin, first holds the
 // point (x, y, z), metres from that origin. A point no size reaches (under the floor the shape
-// stands on) costs more than any that one does, the nearest first.
+// stands on) costs more than any that one does, the nearest first: STEEP per metre.
 function gauge(f, x, y, z) {
 	const r = Math.hypot(x, y, z);
 	const inside = (d) => f(x / r * d, y / r * d, z / r * d) < 0;
@@ -133,7 +170,7 @@ function gauge(f, x, y, z) {
 		}
 		return r / lo;
 	}
-	return 1e6 + r;
+	return STEEP * r;
 }
 
 // Fast marching (first-order eikonal): the distance from `seeds` through the cells where
