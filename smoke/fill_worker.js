@@ -6,30 +6,58 @@
 // `solid` is the worker's own copy of the map. Returns the arrival distance per cell, the smoke
 // cells in fill order, and the RG8 texture: R distance to the open edge / edgeRange,
 // G arrival / maxArrival.
-export function fill({ seed, volume, solid: map, dims, origin, cell, edgeRange }) {
+export function fill({ seed, volume, rule, sources, solid: map, dims, origin, cell, edgeRange }) {
 	const t0 = performance.now();
 	const [nx, ny, nz] = dims;
 	const index = (c) => c[0] + nx * (c[1] + ny * c[2]);
 	const inside = (c) => c[0] > 0 && c[1] > 0 && c[2] > 0 && c[0] < nx - 1 && c[1] < ny - 1 && c[2] < nz - 1;
-	const budget = Math.round(volume / cell ** 3);
-	const start = seed.map((v, k) => Math.floor((v - origin[k]) / cell));
-	while (inside(start) && map[index(start)]) start[1]++;
-	let flood = { out: new Float32Array(0), order: new Int32Array(0) };
-	if (inside(start)) {
+	// One smoke: the cells it takes from `blocked` (the map, plus the smokes before it), as march().
+	const flood = (src, cells, blocked) => {
+		const start = src.seed.map((v, k) => Math.floor((v - origin[k]) / cell));
+		while (inside(start) && blocked[index(start)]) start[1]++;
+		if (!inside(start)) return { out: new Float32Array(0), order: new Int32Array(0) };
+		if (src.rule && src.rule !== 'march') {
+			// The video's other rules (capture.js): the cost of a cell is no longer its distance.
+			// A shape is measured from the landing point, on the floor of its cell.
+			const foot = [src.seed[0], origin[1] + start[1] * cell, src.seed[2]];
+			const centre = (i) => [i % nx, Math.floor(i / nx) % ny, Math.floor(i / (nx * ny))].map((v, k) => origin[k] + (v + 0.5) * cell - foot[k]);
+			const cost = src.rule === 'graph' ? null : (i) => SHAPES[src.rule](...centre(i));
+			return search(blocked, index(start), cost, cells, src.size ?? Infinity, dims, cell);
+		}
 		// The first cells get their exact distance to the landing point, the march does the rest.
 		const seeds = [], dists = [];
 		for (let dz = -2; dz <= 2; dz++) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
 			const c = [start[0] + dx, start[1] + dy, start[2] + dz];
-			const d = Math.hypot(...c.map((v, k) => origin[k] + (v + 0.5) * cell - seed[k]));
-			if (inside(c) && !map[index(c)] && d <= 2 * cell) {
+			const d = Math.hypot(...c.map((v, k) => origin[k] + (v + 0.5) * cell - src.seed[k]));
+			if (inside(c) && !blocked[index(c)] && d <= 2 * cell) {
 				seeds.push(index(c));
 				dists.push(d);
 			}
 		}
-		flood = march(map, seeds, dists, budget, Infinity, dims, cell);
+		return march(blocked, seeds, dists, cells, Infinity, dims, cell);
+	};
+	const list = sources ?? [{ seed, volume, rule }];
+	let budget = 0, dist = new Float32Array(0), order = new Int32Array(0), last = cell;
+	let blocked = map;
+	for (const src of list) {
+		const cells = src.volume ? Math.round(src.volume / cell ** 3) : map.length;  // no volume: up to src.size
+		const f = flood(src, cells, blocked);
+		budget += src.volume ? cells : f.order.length;
+		if (!f.order.length) continue;
+		last = Math.max(last, f.out[f.order[f.order.length - 1]]);
+		if (!order.length) ({ out: dist, order } = f);
+		else {
+			for (const i of f.order) dist[i] = f.out[i];
+			const both = new Int32Array(order.length + f.order.length);
+			both.set(order);
+			both.set(f.order, order.length);
+			order = both;
+		}
+		if (list.length > 1) {  // the next smoke fills around this one
+			if (blocked === map) blocked = map.slice();
+			for (const i of f.order) blocked[i] = 1;
+		}
 	}
-	const { order, out: dist } = flood;
-	const last = order.length ? Math.max(dist[order[order.length - 1]], cell) : cell;
 
 	// Distance to the open edge: marched inward from the smoke cells that touch free air.
 	const notSmoke = new Uint8Array(map.length).fill(1);
@@ -117,6 +145,56 @@ function march(blocked, seeds, seedDists, maxCells, maxDist, dims, h) {
 	}
 	return { out, order: order.slice(0, count) };
 }
+
+// The rules the video tries before and after the march (capture.js). Lowest cost first, through
+// face neighbours, until `maxCells` are reached or the cost passes `maxCost`.
+// No `cost`: a plain breadth-first search, each step to a neighbour costs one cell. It measures a
+// path along the grid's axes, so in open space the front is an octahedron: the "diamond".
+// With `cost` (a function of the cell): a cell costs what its position says, or what its way in
+// did if that was more, so the smoke takes the shape of the cost's level sets.
+function search(blocked, start, cost, maxCells, maxCost, dims, h) {
+	const out = new Float32Array(blocked.length).fill(-1);
+	const queued = new Uint8Array(blocked.length);
+	const heap = new MinHeap();
+	const order = [];
+	const steps = [1, -1, dims[0], -dims[0], dims[0] * dims[1], -dims[0] * dims[1]];
+	heap.push(cost ? cost(start) : 0, start);
+	queued[start] = 1;
+	while (heap.size && order.length < maxCells) {
+		const c = heap.cost[0];
+		const i = heap.pop();
+		if (c > maxCost) break;
+		out[i] = c;
+		order.push(i);
+		for (const step of steps) {
+			const j = i + step;
+			if (blocked[j] || queued[j]) continue;
+			queued[j] = 1;
+			heap.push(cost ? Math.max(c, cost(j)) : c + h, j);
+		}
+	}
+	return { out, order: Int32Array.from(order) };
+}
+
+// Shapes as costs: for a point (metres from the landing point on the floor, y up), the size the
+// shape must have to reach it. Each grows from the ground, where the grenade landed.
+const HEART_TILT = Math.tan(41.1 * Math.PI / 180);  // the tip's sides, tangent to the two lobes
+const SHAPES = {
+	// A cube standing on the ground: half its side.
+	cube: (x, y, z) => Math.max(Math.abs(x), Math.abs(z), y / 2),
+	// An upright cone, 1.6 times as tall as its base's radius: that radius.
+	cone: (x, y, z) => Math.hypot(x, z) + Math.max(y, 0) / 1.6,
+	// A heart standing on its tip, facing z: two discs of radius 0.5 centred 1.1 up and 0.5 to each
+	// side, on a wedge from the tip. Rounded in depth (0.45 thick each way). Its size: 1 = 2 m wide.
+	// The tip is 0.3 m under the floor: the smoke's noise eats that much of a thin point.
+	heart: (x, y0, z) => {
+		const y = y0 + 0.3, ax = Math.abs(x), r2 = ax * ax + y * y;
+		let s = y >= HEART_TILT * ax ? Math.sqrt(r2) / 1.1 : Infinity;
+		const pc = 0.5 * ax + 1.1 * y, disc = pc * pc - 1.21 * r2;  // the smallest s with |p / s - c| <= 0.5
+		if (disc >= 0 && pc > 0) s = Math.min(s, (pc - Math.sqrt(disc)) / 1.21);
+		return Math.hypot(s, z / 0.45);
+	},
+};
 
 // Binary min-heap of (cost, cell).
 class MinHeap {

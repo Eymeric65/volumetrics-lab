@@ -55,11 +55,11 @@ const GRAVITY = [0, -9.8, 0];
 
 // A grenade in flight: a ballistic arc from the hand to `via` (or straight to `target`), then, with
 // a `via`, a drop to `target`. pos(t) is null once it has landed.
-class Grenade {
-	constructor(hand, target, via = null) {
+export class Grenade {
+	constructor(hand, target, via = null, arc = null) {
 		const aim = via ?? target;
 		const d = sub(aim, hand);
-		this.arc = Math.min(Math.max(0.45 + Math.hypot(d[0], d[2]) * 0.06, 0.5), 1.3);  // seconds
+		this.arc = arc ?? Math.min(Math.max(0.45 + Math.hypot(d[0], d[2]) * 0.06, 0.5), 1.3);  // seconds
 		// hand + v0 t + g t²/2 = aim at t = arc
 		this.v0 = scale(sub(d, scale(GRAVITY, 0.5 * this.arc ** 2)), 1 / this.arc);
 		Object.assign(this, { hand, target, via, t: 0 });
@@ -93,6 +93,10 @@ class SmokeScene {
 	readyCount = 0;
 	grenade = null;  // the one in flight
 	startOnLanding = false;  // its fill is done: the smoke starts when it lands
+	// Only the video's shots (?capture=..., capture.js) set these: the camera that replaces the
+	// player's {eye, axes, fov}, and what else the picture shows (cubes, a wipe, a green sky...).
+	camera = null;
+	show = {};
 
 	constructor(app) {
 		this.app = app;
@@ -114,10 +118,10 @@ class SmokeScene {
 		const module = await shader(device, new URL('level.wgsl', import.meta.url).href);
 		const depth = (write, compare = 'less') => ({ format: 'depth32float', depthWriteEnabled: write, depthCompare: compare });
 		const boxLayout = { arrayStride: 24, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }, { shaderLocation: 1, offset: 12, format: 'float32x3' }] };
-		const pipeline = (name, buffers, depthStencil, blend) => device.createRenderPipeline({
+		const pipeline = (name, buffers, depthStencil, blend, fs = name) => device.createRenderPipeline({
 			layout: 'auto',
 			vertex: { module, entryPoint: 'vs_' + name, buffers },
-			fragment: { module, entryPoint: 'fs_' + name, targets: [{ format: gpu.format, blend }] },
+			fragment: { module, entryPoint: 'fs_' + fs, targets: [{ format: gpu.format, blend }] },
 			primitive: { topology: 'triangle-list' },
 			depthStencil,
 		});
@@ -129,6 +133,13 @@ class SmokeScene {
 		depth(false), { color: alpha, alpha });
 		this.u = new Uniforms(device, 10 + 64, 'level');
 		this.groups = [this.skyPipe, this.boxPipe, this.voxelPipe].map((p) => bindGroup(device, p, [this.u.buffer]));
+		if (this.app.params.has('capture')) {
+			// The shots' own draws: the cells as solid, shaded cubes, and a box's edges in one colour.
+			this.cubePipe = pipeline('cube', [boxLayout, { arrayStride: 32, stepMode: 'instance',
+				attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }, { shaderLocation: 3, offset: 16, format: 'float32x4' }] }], depth(true));
+			this.edgePipe = pipeline('box', [boxLayout], depth(true), undefined, 'edge');
+			this.captureGroups = [this.cubePipe, this.edgePipe].map((p) => bindGroup(device, p, [this.u.buffer]));
+		}
 		const vertexBuffer = (data) => {
 			const b = device.createBuffer({ size: data.byteLength, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 			device.queue.writeBuffer(b, 0, data);
@@ -136,8 +147,9 @@ class SmokeScene {
 		};
 		// The map, then the hatch, then the door: each of the last two drawn only while shut.
 		this.boxes = vertexBuffer(new Float32Array([...BOXES, HATCH, DOOR].flatMap(([lo, hi]) => boxMesh(lo, hi))));
-		this.grenadeBuf = device.createBuffer({ size: 32, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+		this.grenadeBuf = device.createBuffer({ size: 32 * 4, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
 		this.cube = vertexBuffer(new Float32Array(boxMesh([-0.5, -0.5, -0.5], [0.5, 0.5, 0.5])));
+		this.boxesBuffer = (boxes) => vertexBuffer(new Float32Array(boxes.flatMap(([lo, hi]) => boxMesh(lo, hi))));  // capture.js
 
 		await this.volume.init(await makeNoise(device, 128), gpu.format);
 	}
@@ -266,8 +278,9 @@ class SmokeScene {
 			this.depth = device.createTexture({ size: [w, h], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
 			this.volume.resize(w, h, this.depth);
 		}
-		const eye = this.player.eye();
-		const viewProj = multiply(perspective(75 * Math.PI / 180, w / h, 0.05, 200), viewMatrix(eye, ...this.player.axes()));
+		const { eye, axes, fov } = this.camera ?? { eye: this.player.eye(), axes: this.player.axes(), fov: 75 };
+		const show = this.show;
+		const viewProj = multiply(perspective(fov * Math.PI / 180, w / h, 0.05, 200), viewMatrix(eye, ...axes));
 		const invViewProj = invert(viewProj);
 		const e = 50 * Math.PI / 180;
 		const sunDir = [Math.cos(e) * Math.sin(this.sunYaw), Math.sin(e), Math.cos(e) * Math.cos(this.sunYaw)];
@@ -275,14 +288,14 @@ class SmokeScene {
 		this.u.set(0, viewProj);
 		this.u.set(4, invViewProj);
 		this.u.set(8, [...eye, solids.length]);
-		this.u.set(9, [...sunDir, 0]);
+		this.u.set(9, [...sunDir, show.chroma ? 1 : 0]);
 		solids.forEach(([lo, hi], i) => {
 			this.u.set(10 + i * 2, [...lo, 0]);
 			this.u.set(11 + i * 2, [...hi, 0]);
 		});
 		this.u.upload();
-		const grenadeAt = this.grenade?.pos();
-		if (grenadeAt) device.queue.writeBuffer(this.grenadeBuf, 0, new Float32Array([...grenadeAt, 0.08, 0.16, 0.2, 0.1, 1]));
+		const grenadesAt = [this.grenade, ...(show.grenades ?? [])].map((g) => g?.pos()).filter(Boolean).slice(0, 4);
+		if (grenadesAt.length) device.queue.writeBuffer(this.grenadeBuf, 0, new Float32Array(grenadesAt.flatMap((p) => [...p, show.grenadeSize ?? 0.08, 0.16, 0.2, 0.1, 1])));
 
 		const encoder = device.createCommandEncoder();
 		const screen = this.app.output();
@@ -311,15 +324,33 @@ class SmokeScene {
 			pass.setVertexBuffer(1, this.voxelBuf);
 			pass.draw(36, this.voxelCount);
 		}
-		if (grenadeAt) {
+		if (grenadesAt.length) {
 			pass.setPipeline(this.voxelPipe);
 			pass.setBindGroup(0, this.groups[2]);
 			pass.setVertexBuffer(0, this.cube);
 			pass.setVertexBuffer(1, this.grenadeBuf);
-			pass.draw(36, 1);
+			pass.draw(36, grenadesAt.length);
+		}
+		// The shots: a box's edges, and the cells as cubes, right of the wipe when there is one (the
+		// smoke is drawn left of it).
+		const wipe = show.wipe === undefined ? undefined : Math.round(Math.min(Math.max(show.wipe, 0), 1) * w);
+		if (show.edges) {
+			pass.setPipeline(this.edgePipe);
+			pass.setBindGroup(0, this.captureGroups[1]);
+			pass.setVertexBuffer(0, show.edges);
+			pass.draw(12 * 36);
+		}
+		if (show.cubes && show.cubeCount && !(wipe >= w)) {
+			pass.setPipeline(this.cubePipe);
+			pass.setBindGroup(0, this.captureGroups[0]);
+			pass.setVertexBuffer(0, this.cube);
+			pass.setVertexBuffer(1, show.cubes);
+			if (wipe) pass.setScissorRect(wipe, 0, w - wipe, h);
+			pass.draw(36, show.cubeCount);
 		}
 		pass.end();
-		this.volume.render(encoder, { eye, viewProj, invViewProj, screen, sunDir });
+		if (wipe === undefined ? !show.cubes : wipe > 0)
+			this.volume.render(encoder, { eye, viewProj, invViewProj, screen, sunDir, scissor: wipe && [0, 0, wipe, h] });
 		timer.resolve(encoder);
 		device.queue.submit([encoder.finish()]);
 	}
@@ -335,6 +366,11 @@ class SmokeScene {
 			'',
 			keys(HELP),
 		].join('\n'));
+	}
+
+	// ?capture=<shot>: capture.js takes the loop over and draws one of the video's shots.
+	async capture() {
+		return (await import('./capture.js')).capture(this);
 	}
 
 	// Test mode: test.js runs its steps one frame at a time.

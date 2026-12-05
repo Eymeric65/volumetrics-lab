@@ -23,6 +23,10 @@ struct U {
 	// the whole grid. box_min.w: the march's scale, screen pixels per march texel per axis.
 	box_min: vec4f,
 	box_max: vec4f,
+	// x: the stage, what the march computes of the smoke. 0: all of it. The others are the steps the
+	// video builds it in (capture.js): 1 flat, one grey wherever a ray enters the smoke; 2 absorption
+	// only, no light; 3 lit, without the noise.
+	stage: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -49,6 +53,7 @@ const AMBIENT = vec3f(0.13, 0.17, 0.21);  // (0.4, 0.45, 0.5) sRGB, in linear
 const STEP = 0.05;
 const MAX_STEPS = 512;
 const BLEND = 0.15;  // weight of this frame against the history
+const FLAT = vec3f(0.14);  // stage 1's grey (a mid grey once tonemapped)
 
 fn noise(q: vec3f) -> f32 {
 	return textureSampleLevel(noise_tex, repeated, q, 0.0).g;
@@ -148,12 +153,25 @@ fn fs_march(@builtin(position) frag: vec4f) -> March {
 	var transmittance = 1.0;
 	var light = vec3f(0.0);
 	var dist_sum = 0.0;
+	let stage = i32(u.stage.x);
 	for (var i = 0; i < MAX_STEPS && t < t_end; i++) {
 		let p = origin + dir * t;
-		let d = smoke(p, true);
+		let d = smoke(p, stage == 0);
+		if (stage == 1) {
+			if (d > 0.001) {
+				out.color = vec4f(FLAT, 1.0);
+				out.dist.x = t;
+				return out;
+			}
+			t += STEP;
+			continue;
+		}
 		if (d > 0.001) {
 			let step_t = exp(-d * DENSITY * fade * STEP);
-			let lit = ALBEDO * (u.sun_color.rgb * sun_transmittance(p) * phase + AMBIENT);
+			var lit = vec3f(0.0);
+			if (stage != 2) {
+				lit = ALBEDO * (u.sun_color.rgb * sun_transmittance(p) * phase + AMBIENT);
+			}
 			let w = transmittance * (1.0 - step_t);
 			light += w * lit;
 			dist_sum += w * t;
