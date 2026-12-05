@@ -23,11 +23,14 @@ export class SmokeVolume {
 	scale = 2;  // half resolution per axis: a quarter of the rays
 	holes = [];
 	frame = 0;
+	// What the march computes (smoke.wgsl's u.stage): 0 the smoke; 1 flat, a grey where a ray enters
+	// it; 2 absorption only; 3 lit, without the noise. The steps the video builds it in (capture.js).
+	stage = 0;
 
 	constructor(app, grid) {
 		this.app = app;
 		this.grid = grid;
-		this.u = new Uniforms(app.device, 52, 'smoke');
+		this.u = new Uniforms(app.device, 53, 'smoke');
 	}
 
 	async init(noise, screenFormat) {
@@ -102,7 +105,7 @@ export class SmokeVolume {
 		if (this.age > this.lifetime) this.visible = false;
 	}
 
-	// view: {eye, viewProj, invViewProj, screen (view), sunDir}
+	// view: {eye, viewProj, invViewProj, screen (view), sunDir, scissor (optional: [x, y, w, h])}
 	render(encoder, view) {
 		if (!this.visible) {
 			this.historyValid = false;
@@ -128,6 +131,7 @@ export class SmokeVolume {
 		});
 		u.set(50, [...boxMin, this.scale]);
 		u.set(51, [...boxMax, 0]);
+		u.set(52, [this.stage, 0, 0, 0]);
 		u.upload();
 
 		const timer = this.app.timer;
@@ -144,6 +148,7 @@ export class SmokeVolume {
 			timestampWrites: timer.pass('resolve'),
 		});
 		pass.setPipeline(this.resolve);
+		if (view.scissor) pass.setScissorRect(...view.scissor);  // capture.js: a wipe
 		pass.setBindGroup(0, this.resolveGroups[k]);
 		pass.draw(3);
 		pass.end();

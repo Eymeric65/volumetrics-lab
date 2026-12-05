@@ -8,7 +8,7 @@ struct U {
 	view_proj: mat4x4f,
 	inv_view_proj: mat4x4f,
 	camera: vec4f,  // w: box count
-	sun_dir: vec4f,  // toward the sun
+	sun_dir: vec4f,  // toward the sun; w: 1 = a chroma green sky (capture.js)
 	boxes: array<vec4f, MAX_BOXES * 2>,  // min, max: what casts shadows
 }
 
@@ -33,6 +33,9 @@ fn vs_sky(@builtin(vertex_index) i: u32) -> Sky {
 
 @fragment
 fn fs_sky(in: Sky) -> @location(0) vec4f {
+	if (u.sun_dir.w > 0.5) {
+		return vec4f(0.0, 1.0, 0.0, 1.0);  // the video's green screen shot: chroma green, not the sky
+	}
 	let dir = normalize(unproject(in.uv, 1.0, u.inv_view_proj) - u.camera.xyz);
 	var c = select(mix(SKY_HORIZON, GROUND, pow(clamp(-dir.y * 4.0, 0.0, 1.0), 0.5)),
 		mix(SKY_HORIZON, SKY_TOP, pow(clamp(dir.y, 0.0, 1.0), 0.6)), dir.y > 0.0);
@@ -85,4 +88,31 @@ fn vs_voxel(@location(0) pos: vec3f, @location(2) center: vec4f, @location(3) co
 @fragment
 fn fs_voxel(in: Voxel) -> @location(0) vec4f {
 	return in.color;
+}
+
+// The video's shots (capture.js): the cells as solid cubes, shaded by their faces and outlined,
+// so a pile of them reads as cubes; and a box's edges (thin boxes) in one flat colour.
+struct Cube {
+	@builtin(position) pos: vec4f,
+	@location(0) color: vec3f,
+	@location(1) local: vec3f,  // in the cube, -0.5..0.5
+}
+
+@vertex
+fn vs_cube(@location(0) pos: vec3f, @location(1) normal: vec3f, @location(2) center: vec4f, @location(3) color: vec4f) -> Cube {
+	let shade = 0.45 + 0.55 * max(dot(normal, u.sun_dir.xyz), 0.0);
+	return Cube(u.view_proj * vec4f(center.xyz + pos * center.w, 1.0), color.rgb * shade, pos);
+}
+
+@fragment
+fn fs_cube(in: Cube) -> @location(0) vec4f {
+	// On a face one coordinate is 0.5: the next largest says how near the face's border is.
+	let a = abs(in.local);
+	let second = a.x + a.y + a.z - max(a.x, max(a.y, a.z)) - min(a.x, min(a.y, a.z));
+	return vec4f(in.color * mix(1.0, 0.55, smoothstep(0.42, 0.45, second)), 1.0);
+}
+
+@fragment
+fn fs_edge(in: Box) -> @location(0) vec4f {
+	return vec4f(1.0, 0.78, 0.2, 1.0);
 }

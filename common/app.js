@@ -1,5 +1,7 @@
 // Runs a scene: WebGPU setup, the frame loop, the HUD, H to hide it (?clean: hidden from the start),
-// and the test mode used by tests/run.mjs (?test). The way back and the languages are the lab's
+// the test mode used by tests/run.mjs (?test), and the capture mode used by tests/capture.mjs
+// (?capture=<shot>: the scene's capture() runs instead of the loop, drawing offscreen at a size the
+// query gives; app.readFrame() is the picture). The way back and the languages are the lab's
 // header, <cq-bar> from eymeric.me's kit (common/i18n.js answers its language clicks).
 //
 // A scene is a class: constructor(app), async init(), update(dt), render(), and in test mode
@@ -18,7 +20,7 @@ export async function start(Scene) {
 	const hudEl = document.querySelector('#hud');
 	const params = new URLSearchParams(location.search);
 	const test = new Test();
-	if (params.has('clean') || params.has('test')) document.querySelector('cq-bar')?.remove();  // covers, captures
+	if (params.has('clean') || params.has('test') || params.has('capture')) document.querySelector('cq-bar')?.remove();  // covers, captures
 	let gpu;
 	try {
 		gpu = await initGPU(canvas);
@@ -37,14 +39,21 @@ export async function start(Scene) {
 		input: new Input(canvas),
 		timer: new Timer(gpu),
 		testing: params.has('test'),
+		capturing: params.has('capture') && !params.has('play'),  // ?play: the shot, live on the canvas
 		fps: 0,
 		hud: (text) => { if (hudEl.textContent !== text) hudEl.textContent = text; },
-		output: () => app.testing ? offscreen(gpu).createView() : gpu.context.getCurrentTexture().createView(),
+		output: () => app.testing || app.capturing ? offscreen(gpu).createView() : gpu.context.getCurrentTexture().createView(),
+		readFrame: () => readOffscreen(gpu),
 	};
 	if (app.testing) test.beforeDone = () => showOffscreen(gpu);
 	if (params.has('clean')) hudEl.classList.add('hidden');  // for covers and clean captures (H brings it back)
 	const scene = new Scene(app);
 	await scene.init();
+	if (params.has('capture')) {
+		hudEl.classList.add('hidden');
+		await scene.capture();
+		return;
+	}
 	let last = performance.now();
 	let frame = 0;
 	let hudTimer = 0;
@@ -124,6 +133,28 @@ function offscreen(gpu) {
 		});
 	}
 	return target;
+}
+
+// The offscreen frame's pixels, top row first: {w, h, bytes, bgra (the canvas format's order)}.
+let readBuf = null;
+async function readOffscreen(gpu) {
+	const { device, format } = gpu;
+	const w = target.width, h = target.height;
+	const bytesPerRow = Math.ceil(w * 4 / 256) * 256;
+	if (readBuf?.size !== bytesPerRow * h) {
+		readBuf?.destroy();
+		readBuf = device.createBuffer({ size: bytesPerRow * h, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+	}
+	const enc = device.createCommandEncoder();
+	enc.copyTextureToBuffer({ texture: target }, { buffer: readBuf, bytesPerRow }, [w, h]);
+	device.queue.submit([enc.finish()]);
+	await readBuf.mapAsync(GPUMapMode.READ);
+	const src = new Uint8Array(readBuf.getMappedRange());
+	const bytes = new Uint8Array(w * h * 4);
+	if (bytesPerRow === w * 4) bytes.set(src);
+	else for (let y = 0; y < h; y++) bytes.set(src.subarray(y * bytesPerRow, y * bytesPerRow + w * 4), y * w * 4);
+	readBuf.unmap();
+	return { w, h, bytes, bgra: format.startsWith('bgra') };
 }
 
 // The offscreen frame into a 2D canvas over the WebGPU one, for the runner's screenshot.
