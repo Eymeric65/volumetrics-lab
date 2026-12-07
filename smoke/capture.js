@@ -6,13 +6,13 @@
 //   ?capture=final            the page waits: window.capture.frame(i) draws frame i and posts it
 //   ?capture=final&play       the same shot live on the canvas, to look at it
 import { fitCanvas } from '../common/gpu.js';
-import { add, scale, lookAxes } from '../common/math.js';
+import { add, sub, scale, normalize, lookAxes } from '../common/math.js';
 import { PRESETS } from './level.js';
 import { Grenade } from './main.js';
 
 const DEG = Math.PI / 180;
 const YARD = PRESETS.Digit2, CORRIDOR = PRESETS.Digit3;
-const STAGES = ['final', 'flat', 'absorption', 'lit'];  // volume.stage, smoke.wgsl's u.stage
+const STAGES = ['final', 'flat', 'absorption', 'lit', 'shadow'];  // volume.stage, smoke.wgsl's u.stage
 
 // A camera on a circle round `target`: `az` degrees from +z toward +x, `el` above the horizon.
 const orbit = (target, dist, az, el, fov) => ({ target, fov,
@@ -28,6 +28,15 @@ const walk = (t) => {  // a player strafing round the smoke
 	const az = (-35 + 14 * t) * DEG;
 	return { eye: [-3 + 4.8 * Math.sin(az), 1.6, 5.2 + 4.8 * Math.cos(az)], target: [-3, 1.1, 5.2], fov: 75 };
 };
+
+// A machine gun's burst through that smoke, from the camera: 16 bullets in 1.4 s, climbing and
+// spreading as the recoil does. Each is a hole from the eye to far behind the smoke.
+const BURST = Array.from({ length: 16 }, (_, i) => ({ t: 0.6 + i * 0.09,
+	to: [-3.15 + (0.25 + i * 0.045) * Math.sin(i * 2.4), 0.3 + 0.036 * i + 0.07 * Math.sin(i * 1.7), 5.2] }));
+const MATCH = { sources: [{ seed: [-3.2, 0.1, 5.2], rule: 'lumps', size: 2.15 }], grenade: false, seconds: 12, world: 0.55,
+	noiseFreq: 0.75, noiseDepth: 1.6, puff: [2.0, 0.15, 0.2, 0], sun: [0.3, 0.32, 0.36], street: [-2.05, 0.25, 0.85, 1],
+	ambient: { sky: [0.17, 0.24, 0.36], ground: [0.165, 0.137, 0.088], height: 1.25, fill: 0.034 },
+	sunYaw: 185, sunElevation: 47, grow: 1.65, growCurve: 'ease', wind: [0.04, -0.016, 0.085, 1], camera: () => ({ eye: [-3, 0.671, 8.28], target: [-3, 0.671, 5.2], fov: 73.74 }) };
 
 // at: where the grenade lands. volume: m³. rule: the fill's (fill_worker.js; none: the fast march).
 // sources: several smokes instead, [{seed, rule, volume or size}]. stage: what the march computes.
@@ -52,6 +61,17 @@ export const SHOTS = {
 	'box-grid': { volume: 13, tight: false, camera: half, seconds: 7 },  // smaller: its box fits the half frame
 	'box-smoke': { volume: 13, tight: true, edges: true, camera: half, seconds: 7 },
 	corridor: { at: CORRIDOR, camera: corridor, seconds: 8 },
+	// The smoke of a take recorded in CS2 (Dust 2, thrown on open ground), to lay over that take's
+	// empty street: its camera, its sun, its size and its speed, at 0.55 of the game's scale so the
+	// dome fits the yard. Twice, on black and on white: the pair gives the matte.
+	'match-black': { ...MATCH, chroma: 2 },
+	'match-white': { ...MATCH, chroma: 3 },
+	// Its shadow on the ground, white where the sun gets through (the picture is tonemapped: undo it).
+	'match-shadow': { ...MATCH, chroma: 2, stage: 'shadow', tight: false, scale: 1 },
+	// The same smoke, grown, shot through.
+	'negev-black': { ...MATCH, chroma: 2, settled: true, seconds: 4.5, bullets: BURST },
+	'negev-white': { ...MATCH, chroma: 3, settled: true, seconds: 4.5, bullets: BURST },
+	'negev-shadow': { ...MATCH, chroma: 2, stage: 'shadow', tight: false, scale: 1, settled: true, seconds: 4.5, bullets: BURST },
 };
 
 const THROW = 1;  // seconds of empty scene before the grenade leaves
@@ -73,6 +93,20 @@ export async function capture(scene) {
 	}
 	const show = scene.show = { chroma: shot.chroma, grenades: [], grenadeSize: 0.12 };
 	scene.xray = !!shot.chroma;
+	if (shot.sunYaw !== undefined) scene.sunYaw = shot.sunYaw * DEG;
+	show.sunElevation = shot.sunElevation;
+	if (shot.world) {
+		volume.world = shot.world;
+		volume.noiseFreq = shot.noiseFreq;
+		volume.noiseDepth = shot.noiseDepth;
+		volume.sun = shot.sun;
+		volume.puff = shot.puff;
+		volume.street = shot.street;
+		volume.wind = shot.wind;
+		volume.growCurve = shot.growCurve;
+		volume.ambient = shot.ambient;
+		grid.edgeRange *= shot.world;
+	}
 	volume.stage = Math.max(STAGES.indexOf(shot.stage), 0);
 	volume.setScale(shot.scale ?? (shot.stage === 'flat' ? 1 : 2));  // flat: a hard edge, one ray per pixel
 	volume.tight = shot.tight ?? true;
@@ -145,7 +179,16 @@ export async function capture(scene) {
 		if (thrown && !started && show.grenades.every((g) => !g.pos())) {
 			started = true;
 			volume.start();
+			if (shot.grow) volume.growTime = shot.grow;
 			show.edges = edges;
+		}
+		for (const b of shot.bullets ?? []) {
+			if (!b.fired && now - offset >= b.t) {
+				b.fired = true;
+				const { eye } = view(0);
+				const dir = normalize(sub(b.to, eye));
+				volume.addHole(eye, add(eye, scale(dir, 9)), 0.3 * (shot.world ?? 1), 2);
+			}
 		}
 		volume.update(dt);
 	};

@@ -282,13 +282,13 @@ class SmokeScene {
 		const show = this.show;
 		const viewProj = multiply(perspective(fov * Math.PI / 180, w / h, 0.05, 200), viewMatrix(eye, ...axes));
 		const invViewProj = invert(viewProj);
-		const e = 50 * Math.PI / 180;
+		const e = (show.sunElevation ?? 50) * Math.PI / 180;
 		const sunDir = [Math.cos(e) * Math.sin(this.sunYaw), Math.sin(e), Math.cos(e) * Math.cos(this.sunYaw)];
 		const solids = this.level.solids();
 		this.u.set(0, viewProj);
 		this.u.set(4, invViewProj);
 		this.u.set(8, [...eye, solids.length]);
-		this.u.set(9, [...sunDir, show.chroma ? 1 : 0]);
+		this.u.set(9, [...sunDir, Number(show.chroma) || 0]);
 		solids.forEach(([lo, hi], i) => {
 			this.u.set(10 + i * 2, [...lo, 0]);
 			this.u.set(11 + i * 2, [...hi, 0]);

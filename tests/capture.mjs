@@ -30,6 +30,12 @@ const CLIPS = {
 	'36_full_vs_quarter': ['res-full', 'res-half'],
 	'38_grid_vs_box': ['box-grid', 'box-smoke'],
 	'39_final_corridor': ['corridor'],
+	'42_match_black': ['match-black'],
+	'42_match_white': ['match-white'],
+	'42_match_shadow': ['match-shadow'],
+	'43_negev_black': ['negev-black'],
+	'43_negev_white': ['negev-white'],
+	'43_negev_shadow': ['negev-shadow'],
 };
 const FPS = '24000/1001', FPS_N = 24000 / 1001;
 

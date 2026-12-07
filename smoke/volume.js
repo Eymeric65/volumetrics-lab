@@ -30,7 +30,7 @@ export class SmokeVolume {
 	constructor(app, grid) {
 		this.app = app;
 		this.grid = grid;
-		this.u = new Uniforms(app.device, 53, 'smoke');
+		this.u = new Uniforms(app.device, 58, 'smoke');
 	}
 
 	async init(noise, screenFormat) {
@@ -113,7 +113,8 @@ export class SmokeVolume {
 		}
 		const { u, grid } = this;
 		const x = Math.min(this.age / this.growTime, 1);
-		const grow = 1 - (1 - x) ** 3;  // fast burst, slow settle
+		// fast burst, slow settle; a shot can ask for a slow start instead (growCurve 'ease')
+		const grow = this.growCurve === 'ease' ? x * x * (3 - 2 * x) : 1 - (1 - x) ** 3;
 		const maxArrival = Math.max(grid.maxArrival, grid.cell);
 		const [boxMin, boxMax] = this.marchBox();
 		u.set(0, view.invViewProj);
@@ -122,7 +123,7 @@ export class SmokeVolume {
 		u.set(9, [...grid.origin, grid.edgeRange]);
 		u.set(10, [...grid.size(), maxArrival]);
 		u.set(11, [...view.sunDir, grow * (grid.maxArrival + 1)]);
-		u.set(12, [3, 3, 3, Math.min(Math.max((this.lifetime - this.age) / this.fadeTime, 0), 1)]);
+		u.set(12, [...(this.sun ?? [3, 3, 3]), Math.min(Math.max((this.lifetime - this.age) / this.fadeTime, 0), 1)]);
 		u.set(13, [this.holes.length, this.jitter ? 1 : 0, this.frame++, this.historyValid ? 1 : 0]);
 		this.holes.forEach((h, i) => {
 			u.set(14 + i, [...h.a, h.radius]);
@@ -131,7 +132,12 @@ export class SmokeVolume {
 		});
 		u.set(50, [...boxMin, this.scale]);
 		u.set(51, [...boxMax, 0]);
-		u.set(52, [this.stage, 0, 0, 0]);
+		u.set(52, [this.stage, this.world ?? 0, this.noiseFreq ?? 0, this.noiseDepth ?? 0]);
+		u.set(53, this.ambient ? [...this.ambient.sky, this.ambient.height] : [0, 0, 0, 0]);
+		u.set(54, this.ambient ? [...this.ambient.ground, this.ambient.fill ?? 0] : [0, 0, 0, 0]);
+		u.set(55, this.puff ?? [0, 0, 0, 0]);
+		u.set(56, this.street ?? [0, 0, 0, 0]);
+		u.set(57, this.wind ?? [0, 0, 0, 0]);
 		u.upload();
 
 		const timer = this.app.timer;

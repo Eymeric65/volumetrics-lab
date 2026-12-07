@@ -34,7 +34,9 @@ fn vs_sky(@builtin(vertex_index) i: u32) -> Sky {
 @fragment
 fn fs_sky(in: Sky) -> @location(0) vec4f {
 	if (u.sun_dir.w > 0.5) {
-		return vec4f(0.0, 1.0, 0.0, 1.0);  // the video's green screen shot: chroma green, not the sky
+		// The video's keyed shots, no sky: 1 chroma green; 2 black and 3 white, the pair a matte is
+		// taken from (alpha = 1 - (white - black)).
+		return vec4f(select(vec3f(0.0, 1.0, 0.0), vec3f(f32(u.sun_dir.w > 2.5)), u.sun_dir.w > 1.5), 1.0);
 	}
 	let dir = normalize(unproject(in.uv, 1.0, u.inv_view_proj) - u.camera.xyz);
 	var c = select(mix(SKY_HORIZON, GROUND, pow(clamp(-dir.y * 4.0, 0.0, 1.0), 0.5)),

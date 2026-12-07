@@ -180,6 +180,12 @@ function search(blocked, start, cost, maxCells, maxCost, dims, h) {
 // shape must have to reach it. Each grows from the ground, where the grenade landed.
 const HEART_TILT = Math.tan(41.1 * Math.PI / 180);  // the tip's sides, tangent to the two lobes
 const SHAPES = {
+	// A low dome, as a smoke spreads on open ground: 1.9 times as wide as tall. Its radius.
+	dome: (x, y, z) => Math.hypot(x, z, y * 1.9),
+	// A mound with a flat top and steep sides, lobed, a little less deep (z) than wide, with a skirt along
+	// the ground: a smoke that spread unevenly.
+	lumps: (x, y, z) => (Math.hypot(x, z / 0.75) ** 3 + (Math.max(y, 0) * 1.62) ** 3) ** (1 / 3)
+		/ ((1 + 0.13 * lobes(x * 1.1, y * 1.1, z * 1.1) + 0.07 * lobes(x * 2.6 + 7, y * 2.6, z * 2.6 + 3)) * (1 + 0.2 * Math.exp(-Math.max(y, 0) / 0.25))),
 	// A cube standing on the ground: half its side.
 	cube: (x, y, z) => Math.max(Math.abs(x), Math.abs(z), y / 2),
 	// An upright cone, 1.6 times as tall as its base's radius: that radius.
@@ -195,6 +201,20 @@ const SHAPES = {
 		return Math.hypot(s, z / 0.45);
 	},
 };
+
+// Smooth value noise in -1..1, the same for a given point.
+const hash = (i, j, k) => {
+	let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 2147483647);
+	h = Math.imul(h ^ (h >>> 13), 1274126177);
+	return ((h ^ (h >>> 16)) >>> 0) / 4294967295 * 2 - 1;
+};
+function lobes(x, y, z) {
+	const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+	const s = (t) => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), w = s(z - k);
+	const mix = (a, b, t) => a + (b - a) * t;
+	return mix(mix(mix(hash(i, j, k), hash(i + 1, j, k), u), mix(hash(i, j + 1, k), hash(i + 1, j + 1, k), u), v),
+		mix(mix(hash(i, j, k + 1), hash(i + 1, j, k + 1), u), mix(hash(i, j + 1, k + 1), hash(i + 1, j + 1, k + 1), u), v), w);
+}
 
 // Binary min-heap of (cost, cell).
 class MinHeap {
