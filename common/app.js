@@ -11,7 +11,7 @@
 // screenshot, and only one frame is in flight (offscreen, nothing else paces the loop).
 import { initGPU, fitCanvas, Timer } from './gpu.js';
 import { Input } from './input.js';
-import { t, onLang, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
+import { t, onLang, NO_WEBGPU } from './i18n.js';
 
 export async function start(Scene) {
 	const canvas = document.querySelector('canvas');
@@ -95,21 +95,22 @@ class Test {
 	}
 }
 
-// No WebGPU (or no device): why, and a way back to the lab. Under the lab's header, which stays
-// clickable.
+// No WebGPU (or no device): eymeric.me's kit draws the panel (<cq-notice>: why, the way back to
+// the lab, the article). This page only says which piece it is and what went wrong. Its text
+// content is what shows when the kit didn't load.
 function showError(e) {
 	const missing = !navigator.gpu || e.message === 'No WebGPU adapter.';
-	const box = document.createElement('div');
-	box.id = 'error';
-	box.innerHTML = '<div class="panel"><span class="cq-logo"></span><p class="why"></p><p class="detail"></p><a class="button" href="../"></a></div>';
+	const notice = document.createElement('cq-notice');
+	notice.setAttribute('slug', document.querySelector('cq-bar')?.getAttribute('slug') ?? '');
+	if (missing) notice.setAttribute('needs', 'webgpu');
+	else notice.setAttribute('detail', e.message);
 	const draw = () => {
-		box.querySelector('.why').innerHTML = missing ? t(NO_WEBGPU) : '';
-		box.querySelector('.detail').textContent = missing ? '' : e.message;
-		box.querySelector('.button').textContent = t(BACK_TO_LAB);
+		if (missing) notice.innerHTML = `<p>${t(NO_WEBGPU)}</p>`;
+		else notice.textContent = e.message;
 	};
 	draw();
 	onLang(draw);
-	document.body.append(box);
+	document.body.append(notice);
 }
 
 // Test mode's render target: the canvas's size and format, readable.
