@@ -23,6 +23,29 @@ struct U {
 	// the whole grid. box_min.w: the march's scale, screen pixels per march texel per axis.
 	box_min: vec4f,
 	box_max: vec4f,
+	// x: the stage, what the march computes of the smoke. 0: all of it. The others are the steps the
+	// video builds it in (capture.js): 1 flat, one grey wherever a ray enters the smoke; 2 absorption
+	// only, no light; 3 lit, without the noise. 4: the smoke's shadow on the ground instead.
+	// y: the world's scale when a shot shrinks the scene (capture.js), 0 = 1: the smoke's lengths
+	// (noise, softness, erosion, warp, extinction) follow it, so it looks the same from its camera.
+	// z: the noise's frequency, w: how hard the smoke's edge is, both 0 = 1: the look of
+	// a shot that copies another game's smoke (capture.js's MATCH).
+	stage: vec4f,
+	// A shot's own light (capture.js's MATCH), instead of AMBIENT: the sky's from above, the ground's
+	// bounce up to amb_sky.w metres (0 = off), and amb_ground.w from everywhere.
+	amb_sky: vec4f,
+	amb_ground: vec4f,
+	// The same shot's billows, each 0 = 1: x how deep the noise eats, y how far it moves the lookup,
+	// z the weight of its fine octave.
+	puff: vec4f,
+	// A shot's street shade: the ground is in a building's shadow where x > street.x (edge street.y metres
+	// soft), its bounce is street.z of the sunlit one there, and smoke whose sun ray lands in it gets no sun.
+	// street.w = 1 turns it on.
+	street: vec4f,
+	// A shot's own noise motion: xyz tiles per second (the pattern moves against it), w = 1 turns it on.
+	// The warp field then runs at a third of it and the fine octave at twice, so the billows churn
+	// instead of sliding as one block.
+	wind: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> u: U;
@@ -49,6 +72,15 @@ const AMBIENT = vec3f(0.13, 0.17, 0.21);  // (0.4, 0.45, 0.5) sRGB, in linear
 const STEP = 0.05;
 const MAX_STEPS = 512;
 const BLEND = 0.15;  // weight of this frame against the history
+const FLAT = vec3f(0.14);  // stage 1's grey (a mid grey once tonemapped)
+
+fn world() -> f32 {
+	return select(1.0, u.stage.y, u.stage.y > 0.0);
+}
+
+fn look(v: f32) -> f32 {
+	return select(1.0, v, v > 0.0);
+}
 
 fn noise(q: vec3f) -> f32 {
 	return textureSampleLevel(noise_tex, repeated, q, 0.0).g;
@@ -76,12 +108,17 @@ fn carved(p: vec3f) -> f32 {
 // Smoke density at `p`, 0..1; `detail` adds the noise (skipped on the light march).
 fn smoke(p_in: vec3f, detail: bool) -> f32 {
 	var p = p_in;
-	let q = p * NOISE_SCALE + NOISE_WIND * u.camera.w;
+	let own = u.wind.w > 0.0;
+	let base = p * NOISE_SCALE * look(u.stage.z) / world();
+	let drift = select(NOISE_WIND, u.wind.xyz, own) * u.camera.w;
+	let q = base + drift;
+	let qw = select(q, base + drift * 0.33, own);
+	let qf = select(q, base + drift * 2.0, own);
 	var n = 0.5;
 	if (detail) {
-		let w = vec3f(noise(q * 0.5 + vec3f(0.13, 0.0, 0.0)), noise(q * 0.5 + vec3f(0.47, 0.21, 0.0)),
-			noise(q * 0.5 + vec3f(0.0, 0.71, 0.37)));
-		p += (w - 0.5) * 2.0 * WARP;
+		let w = vec3f(noise(qw * 0.5 + vec3f(0.13, 0.0, 0.0)), noise(qw * 0.5 + vec3f(0.47, 0.21, 0.0)),
+			noise(qw * 0.5 + vec3f(0.0, 0.71, 0.37)));
+		p += (w - 0.5) * 2.0 * WARP * world() * look(u.puff.y);
 	}
 	let g = textureSampleLevel(grid_tex, clamped, (p - u.grid_min.xyz) / u.grid_size.xyz, 0.0);
 	if (g.r <= 0.0) {
@@ -90,9 +127,10 @@ fn smoke(p_in: vec3f, detail: bool) -> f32 {
 	// Metres inside the smoke: from its open edge, or from the front while it still grows.
 	let inside = min(g.r * u.grid_min.w, u.sun_dir.w - g.g * u.grid_size.w);
 	if (detail) {
-		n = 0.65 * noise(q) + 0.35 * noise(q * 3.1);
+		let fine = 0.35 * look(u.puff.z);
+		n = (1.0 - fine) * noise(q) + fine * noise(qf * 3.1);
 	}
-	var d = smoothstep(0.0, SOFTNESS, inside - EROSION * (1.0 - n));
+	var d = smoothstep(0.0, SOFTNESS * world() / look(u.stage.w), inside - EROSION * world() * look(u.puff.x) * (1.0 - n));
 	if (d > 0.0 && u.misc.x > 0.0) {
 		d *= 1.0 - carved(p);
 	}
@@ -102,9 +140,24 @@ fn smoke(p_in: vec3f, detail: bool) -> f32 {
 fn sun_transmittance(p: vec3f) -> f32 {
 	var od = 0.0;
 	for (var k = 1; k <= 5; k++) {
-		od += smoke(p + u.sun_dir.xyz * (0.2 * f32(k)), false);
+		od += smoke(p + u.sun_dir.xyz * (0.2 * world() * f32(k)), false);
 	}
 	return exp(-od * 0.2 * DENSITY * u.sun_color.w);
+}
+
+// What gets through the smoke from `p` toward `dir`, the noise included: the small shadows between
+// the billows (a shot's own light only: six more noise lookups per step).
+fn billow_transmittance(p: vec3f, dir: vec3f, reach: f32, growth: f32) -> f32 {
+	// Six steps, each `growth` times the last: the near ones find the billows, the far ones the bulk.
+	var od = 0.0;
+	var at = 0.0;
+	var step = reach * world();
+	for (var k = 0; k < 6; k++) {
+		at += step;
+		od += smoke(p + dir * at, true) * step;
+		step *= growth;
+	}
+	return exp(-od * DENSITY / world() * u.sun_color.w);
 }
 
 @vertex
@@ -134,6 +187,23 @@ fn fs_march(@builtin(position) frag: vec4f) -> March {
 	let origin = u.camera.xyz;
 	let dir = normalize(unproject(uv, 1.0, u.inv_view_proj) - origin);
 	let scene = length(unproject(uv, textureLoad(depth_tex, vec2i(centre), 0), u.inv_view_proj) - origin);
+	if (i32(u.stage.x) == 4) {
+		// Stage 4, a shot's shadow pass: no smoke, only how much of the sun reaches the ground (y = 0)
+		// through it, as a grey. The video lays it on a filmed ground.
+		var shade = March(vec4f(0.0), vec2f(scene));
+		if (dir.y < -1e-4) {
+			let reach = -origin.y / dir.y;
+			let ground = origin + dir * reach;
+			let step = 0.036 * world();
+			var od = 0.0;
+			for (var k = 0; k < 110; k++) {
+				od += smoke(ground + u.sun_dir.xyz * (step * (f32(k) + 0.5)), true);
+			}
+			shade.color = vec4f(vec3f(exp(-4.0 * od * step * DENSITY / world() * u.sun_color.w)), 1.0);  // the game's shadow is nearly solid
+			shade.dist.x = reach;
+		}
+		return shade;
+	}
 	let box = ray_box(origin, dir, u.box_min.xyz, u.box_max.xyz);
 	let t_end = min(box.y, scene);
 	var t = max(box.x, 0.0);
@@ -148,12 +218,40 @@ fn fs_march(@builtin(position) frag: vec4f) -> March {
 	var transmittance = 1.0;
 	var light = vec3f(0.0);
 	var dist_sum = 0.0;
+	let stage = i32(u.stage.x);
 	for (var i = 0; i < MAX_STEPS && t < t_end; i++) {
 		let p = origin + dir * t;
-		let d = smoke(p, true);
+		let d = smoke(p, stage == 0);
+		if (stage == 1) {
+			if (d > 0.001) {
+				out.color = vec4f(FLAT, 1.0);
+				out.dist.x = t;
+				return out;
+			}
+			t += STEP;
+			continue;
+		}
 		if (d > 0.001) {
-			let step_t = exp(-d * DENSITY * fade * STEP);
-			let lit = ALBEDO * (u.sun_color.rgb * sun_transmittance(p) * phase + AMBIENT);
+			let step_t = exp(-d * DENSITY / world() * fade * STEP);
+			var lit = vec3f(0.0);
+			if (stage != 2) {
+				if (u.amb_sky.w > 0.0) {
+					// The sky's light where the sky is seen from, the ground's bounce near the ground.
+					let high = smoothstep(0.0, u.amb_sky.w, p.y);
+					let sky = u.amb_sky.rgb * billow_transmittance(p, vec3f(0.0, 1.0, 0.0), 0.08, 1.25) * mix(0.4, 1.0, high);
+					var ground = u.amb_ground.rgb * (1.0 - high);
+					var sun = u.sun_color.rgb;
+					if (u.street.w > 0.0) {
+						let foot = p - u.sun_dir.xyz * (p.y / max(u.sun_dir.y, 0.05));
+						sun *= 1.0 - smoothstep(u.street.x - u.street.y, u.street.x + u.street.y, foot.x);
+						let shade = smoothstep(u.street.x - 3.0 * u.street.y, u.street.x + 3.0 * u.street.y, p.x);
+						ground *= mix(vec3f(1.0), vec3f(0.72, 0.95, 1.3) * u.street.z, shade);
+					}
+					lit = ALBEDO * (sun * billow_transmittance(p, u.sun_dir.xyz, 0.12, 1.6) * phase + sky + ground + u.amb_ground.w);
+				} else {
+					lit = ALBEDO * (u.sun_color.rgb * sun_transmittance(p) * phase + AMBIENT);
+				}
+			}
 			let w = transmittance * (1.0 - step_t);
 			light += w * lit;
 			dist_sum += w * t;

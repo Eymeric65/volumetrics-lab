@@ -15,6 +15,10 @@ export class SmokeGrid {
 	box = null;  // [min, max] world corners of the smoke cells, null when there are none
 	sealed = false;  // the fill ran out of space before the budget was spent
 	fillMs = 0;
+	// The video's shots (capture.js): another rule than the fast march for which cells fill first,
+	// or several smokes at once, [{seed, volume or size, rule}] (see fill_worker.js).
+	rule = null;
+	sources = null;
 
 	constructor(device, onReady) {
 		this.device = device;
@@ -113,7 +117,7 @@ export class SmokeGrid {
 	}
 
 	job(seed, volume, solid) {
-		return { seed, volume, solid, dims: this.dims, origin: this.origin, cell: this.cell, edgeRange: this.edgeRange };
+		return { seed, volume, solid, rule: this.rule, sources: this.sources, dims: this.dims, origin: this.origin, cell: this.cell, edgeRange: this.edgeRange };
 	}
 
 	apply(r) {

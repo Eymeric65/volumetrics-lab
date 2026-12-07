@@ -23,11 +23,14 @@ export class SmokeVolume {
 	scale = 2;  // half resolution per axis: a quarter of the rays
 	holes = [];
 	frame = 0;
+	// What the march computes (smoke.wgsl's u.stage): 0 the smoke; 1 flat, a grey where a ray enters
+	// it; 2 absorption only; 3 lit, without the noise. The steps the video builds it in (capture.js).
+	stage = 0;
 
 	constructor(app, grid) {
 		this.app = app;
 		this.grid = grid;
-		this.u = new Uniforms(app.device, 52, 'smoke');
+		this.u = new Uniforms(app.device, 58, 'smoke');
 	}
 
 	async init(noise, screenFormat) {
@@ -102,7 +105,7 @@ export class SmokeVolume {
 		if (this.age > this.lifetime) this.visible = false;
 	}
 
-	// view: {eye, viewProj, invViewProj, screen (view), sunDir}
+	// view: {eye, viewProj, invViewProj, screen (view), sunDir, scissor (optional: [x, y, w, h])}
 	render(encoder, view) {
 		if (!this.visible) {
 			this.historyValid = false;
@@ -110,7 +113,8 @@ export class SmokeVolume {
 		}
 		const { u, grid } = this;
 		const x = Math.min(this.age / this.growTime, 1);
-		const grow = 1 - (1 - x) ** 3;  // fast burst, slow settle
+		// fast burst, slow settle; a shot can ask for a slow start instead (growCurve 'ease')
+		const grow = this.growCurve === 'ease' ? x * x * (3 - 2 * x) : 1 - (1 - x) ** 3;
 		const maxArrival = Math.max(grid.maxArrival, grid.cell);
 		const [boxMin, boxMax] = this.marchBox();
 		u.set(0, view.invViewProj);
@@ -119,7 +123,7 @@ export class SmokeVolume {
 		u.set(9, [...grid.origin, grid.edgeRange]);
 		u.set(10, [...grid.size(), maxArrival]);
 		u.set(11, [...view.sunDir, grow * (grid.maxArrival + 1)]);
-		u.set(12, [3, 3, 3, Math.min(Math.max((this.lifetime - this.age) / this.fadeTime, 0), 1)]);
+		u.set(12, [...(this.sun ?? [3, 3, 3]), Math.min(Math.max((this.lifetime - this.age) / this.fadeTime, 0), 1)]);
 		u.set(13, [this.holes.length, this.jitter ? 1 : 0, this.frame++, this.historyValid ? 1 : 0]);
 		this.holes.forEach((h, i) => {
 			u.set(14 + i, [...h.a, h.radius]);
@@ -128,6 +132,12 @@ export class SmokeVolume {
 		});
 		u.set(50, [...boxMin, this.scale]);
 		u.set(51, [...boxMax, 0]);
+		u.set(52, [this.stage, this.world ?? 0, this.noiseFreq ?? 0, this.noiseDepth ?? 0]);
+		u.set(53, this.ambient ? [...this.ambient.sky, this.ambient.height] : [0, 0, 0, 0]);
+		u.set(54, this.ambient ? [...this.ambient.ground, this.ambient.fill ?? 0] : [0, 0, 0, 0]);
+		u.set(55, this.puff ?? [0, 0, 0, 0]);
+		u.set(56, this.street ?? [0, 0, 0, 0]);
+		u.set(57, this.wind ?? [0, 0, 0, 0]);
 		u.upload();
 
 		const timer = this.app.timer;
@@ -144,6 +154,7 @@ export class SmokeVolume {
 			timestampWrites: timer.pass('resolve'),
 		});
 		pass.setPipeline(this.resolve);
+		if (view.scissor) pass.setScissorRect(...view.scissor);  // capture.js: a wipe
 		pass.setBindGroup(0, this.resolveGroups[k]);
 		pass.draw(3);
 		pass.end();

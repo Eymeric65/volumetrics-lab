@@ -46,6 +46,44 @@ Controls are on screen:
 | F | fly (Space / C up and down) |
 | [ ] / H | turn the sun, hide the HUD |
 
+## The stages of the video
+
+I made a video about how this smoke is built, and it needs a clip of the scene at each step. The
+steps are kept here: `?capture=<shot>` plays one (`capture.js`), and nothing changes on the normal
+page. Add `&play` to watch a shot live in the browser.
+
+```
+node tests/capture.mjs 29             # out/29_final.mov, 3840x2160, 23.976 fps, ProRes 422 HQ
+node tests/capture.mjs all --out dir  # the thirteen clips
+node tests/capture.mjs 15 --height 1080 --still 3,6    # two PNG frames instead, to check a look
+```
+
+| Clip | Shot | What it shows |
+|---|---|---|
+| 12 | `diamond` | the first try: the fill goes from neighbour to neighbour (a breadth-first search), drawn as cubes. A diamond |
+| 14 | `sphere` | the same with the real cost, the distance to the grenade (the fast march). Round |
+| 15 | `shapes` | change the cost and the smoke takes any shape: a cone, a heart, a cube |
+| 18 | `wipe` | the cubes, then the simplest ray march over them |
+| 20 | `flat` | a ray per pixel: grey if it enters the smoke |
+| 23 | `absorption` | only the absorption along the ray: a black ball |
+| 26 | `lit` | absorption and the march toward the sun, no noise: a very round ball |
+| 29 | `final` | with the noise |
+| 34 | `10fps` | the smoke drawn 10 times a second |
+| 36 | `res-full`, `res-half` | one ray per pixel next to one ray for 4 pixels |
+| 38 | `box-grid`, `box-smoke` | marching the whole grid next to marching the smoke's box (drawn) |
+| 04, 39 | `greenscreen`, `corridor` | the smoke in the corridor, over green without the level, and with it |
+
+- The fill's rule is `grid.rule` (`fill_worker.js`): `graph` is the breadth-first search, `cone`,
+  `heart` and `cube` are costs whose level sets are the shape. `grid.sources` throws several
+  smokes at once.
+- The march's stage is `volume.stage`, a uniform in `smoke.wgsl`: 0 the smoke, 1 flat,
+  2 absorption, 3 lit without noise.
+- The cubes are 0.2 m, one for 8 cells, so they can be seen from far. The cells are still 0.1 m.
+- A shot runs on a clock stepped by one frame (1/23.976 s), never the wall clock, so a slow
+  machine draws the same clip. The fill is done before the first frame. `tests/capture.mjs` opens
+  the page in headless Chrome on the real GPU (Vulkan flags, Linux), asks for each frame, gets its
+  pixels back by a POST and pipes them to ffmpeg. A split screen is two pages with the same camera.
+
 ## The bunker (preset 5)
 
 A 1 m³ concrete chamber whose only way out is a tunnel one cell wide and tall (0.1 m), 1.4 m
