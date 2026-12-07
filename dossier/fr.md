@@ -16,6 +16,8 @@ Le vrai rendu volumétrique, ça coûte cher : pour chaque pixel, on avance le l
 
 ![La scène de la fumée](../assets/smoke.webp)
 
+La fumigène a maintenant son propre article, avec toutes les étapes et une comparaison avec la vraie : [Recoder la fumigène de Counter-Strike 2](https://eymeric.me/fr/chauquest/cs2-smoke/).
+
 La fumée de Counter-Strike 2, c'est la raison pour laquelle j'ai commencé tout ça. Une grenade remplit la pièce, passe par les portes, et on peut tirer dedans pour y faire des trous. Comment ?
 
 La map est une grille de voxels avec des **cellules de 0,1 m**, précalculée une seule fois au chargement. Quand vous lancez, un Web Worker remplit un **budget de volume** à partir du point d'impact, les cellules les plus proches d'abord. Mon premier essai, c'était un simple parcours de graphe sur les voisins... et ça fait pousser un losange, pas un nuage. La solution, c'est un fast march (une résolution eikonale) : le front devient rond.
