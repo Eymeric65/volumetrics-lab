@@ -11,7 +11,7 @@
 // screenshot, and only one frame is in flight (offscreen, nothing else paces the loop).
 import { initGPU, fitCanvas, Timer } from './gpu.js';
 import { Input } from './input.js';
-import { t, onLang, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
+import { t, onLang, labHome, NO_WEBGPU, BACK_TO_LAB } from './i18n.js';
 
 export async function start(Scene) {
 	const canvas = document.querySelector('canvas');
@@ -101,11 +101,12 @@ function showError(e) {
 	const missing = !navigator.gpu || e.message === 'No WebGPU adapter.';
 	const box = document.createElement('div');
 	box.id = 'error';
-	box.innerHTML = '<div class="panel"><span class="cq-logo"></span><p class="why"></p><p class="detail"></p><a class="button" href="../"></a></div>';
+	box.innerHTML = '<div class="panel"><span class="cq-logo"></span><p class="why"></p><p class="detail"></p><a class="button"></a></div>';
 	const draw = () => {
 		box.querySelector('.why').innerHTML = missing ? t(NO_WEBGPU) : '';
 		box.querySelector('.detail').textContent = missing ? '' : e.message;
 		box.querySelector('.button').textContent = t(BACK_TO_LAB);
+		box.querySelector('.button').href = labHome();
 	};
 	draw();
 	onLang(draw);

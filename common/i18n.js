@@ -112,4 +112,8 @@ export const NO_WEBGPU = {
 	en: '<b>WebGPU doesn\'t work in this browser.</b> So the scenes can\'t start. Try a recent Chrome or Edge, Safari 26+ or a recent Firefox. On Linux, Chrome often needs <code>chrome://flags/#enable-unsafe-webgpu</code> turned on.',
 	ja: '<b>このブラウザでは WebGPU が動きません。</b>そのためシーンを起動できません。最新の Chrome か Edge、Safari 26 以降、または最新の Firefox を試してください。Linux の Chrome では <code>chrome://flags/#enable-unsafe-webgpu</code> を有効にする必要があることが多いです。',
 };
+// Where "back to the lab" goes. On my site (served under /lab/<piece>/) a piece may publish its
+// scene without the lab's home page, so the way back is the site's lab gallery. Anywhere else
+// (GitHub Pages, a local server) it is the home page one folder up.
+export const labHome = () => (location.pathname.startsWith('/lab/') ? `/${lang()}/chauquest/lab/` : '../');
 export const BACK_TO_LAB = { fr: '← Retour au labo', en: '← Back to the lab', ja: '← ラボに戻る' };
