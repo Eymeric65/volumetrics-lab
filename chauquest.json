@@ -22,19 +22,6 @@
 	"items": [
 		{
 			"kind": "experiment",
-			"id": "smoke",
-			"path": "smoke/",
-			"title": { "en": "CS2 smoke", "fr": "Fumée façon CS2", "ja": "CS2風スモーク" },
-			"summary": {
-				"en": "Throw a smoke grenade, watch it flood the room, shoot holes in it.",
-				"fr": "Lancez une fumigène, regardez-la remplir la pièce, tirez dedans.",
-				"ja": "スモークを投げて部屋に広がる様子を見て、撃って穴を開けてみてください。"
-			},
-			"thumb": "assets/smoke.webp",
-			"needs": ["webgpu"]
-		},
-		{
-			"kind": "experiment",
 			"id": "planet",
 			"path": "planet/",
 			"title": { "en": "Tiny planet", "fr": "Petite planète", "ja": "小さな惑星" },

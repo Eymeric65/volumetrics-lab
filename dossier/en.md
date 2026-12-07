@@ -16,6 +16,8 @@ Real volumetric rendering is expensive: for every pixel you march along the ray 
 
 ![The smoke scene](../assets/smoke.webp)
 
+The smoke now has its own article, with every step and a comparison against the real one: [Recoding the smoke grenade of Counter-Strike 2](https://eymeric.me/en/chauquest/cs2-smoke/).
+
 Counter-Strike 2 smoke is the reason I started this. A grenade fills the room, flows through doors, and you can shoot holes in it. How ?
 
 The map is a voxel grid of **0.1 m cells** baked once at load. When you throw, a Web Worker floods a **volume budget** from the landing point, nearest cells first. My first try was a simple graph search over neighbours... and it grows a diamond, not a cloud. The fix is a fast march (an eikonal solve): the front becomes round.

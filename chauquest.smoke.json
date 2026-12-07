@@ -1,0 +1,57 @@
+{
+	"$schema": "https://eymeric.me/schemas/chauquest/v1.json",
+	"schema": 1,
+	"slug": "cs2-smoke",
+	"tier": "article",
+	"side": "engineering",
+	"date": "2026-12-07",
+	"title": {
+		"en": "Recoding the smoke grenade of Counter-Strike 2: a grid, rays and no fluid physics",
+		"fr": "Recoder la fumigène de Counter-Strike 2 : une grille, des rayons et zéro physique des fluides"
+	},
+	"summary": {
+		"en": "How the smoke follows the walls, lights up, gets holes and still runs at 60 images per second. Rebuilt from zero in raw WebGPU, live in your browser.",
+		"fr": "Comment la fumée suit les murs, s'éclaire, se troue et tourne quand même à 60 images par seconde. Recodée de zéro en WebGPU brut, en direct dans votre navigateur."
+	},
+	"cover": "assets/smoke-article/real-vs-mine.webp",
+	"tags": [
+		"webgpu",
+		"graphics",
+		"video"
+	],
+	"repo": "https://github.com/Eymeric65/volumetrics-lab",
+	"article": {
+		"en": "articles/smoke/en.md",
+		"fr": "articles/smoke/fr.md"
+	},
+	"items": [
+		{
+			"kind": "experiment",
+			"id": "smoke",
+			"path": "smoke/",
+			"title": {
+				"en": "CS2 smoke",
+				"fr": "Fumée façon CS2",
+				"ja": "CS2風スモーク"
+			},
+			"summary": {
+				"en": "Throw a smoke grenade, watch it flood the room, shoot holes in it.",
+				"fr": "Lancez une fumigène, regardez-la remplir la pièce, tirez dedans.",
+				"ja": "スモークを投げて部屋に広がる様子を見て、撃って穴を開けてみてください。"
+			},
+			"thumb": "assets/smoke.webp",
+			"needs": [
+				"webgpu"
+			]
+		},
+		{
+			"kind": "repo",
+			"url": "https://github.com/Eymeric65/volumetrics-lab"
+		}
+	],
+	"publish": [
+		"common/",
+		"assets/",
+		"smoke/"
+	]
+}
