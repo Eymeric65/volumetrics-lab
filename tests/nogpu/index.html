@@ -37,17 +37,24 @@
 	c(hd.querySelector('a[href*="github.com"]')?.hasAttribute('href'), 'home: the code link still works');
 
 	const scene = frame('scene'), sd = scene.document;
-	c(await until(() => sd.querySelector('#error')), 'scene: the error shows');
-	const button = sd.querySelector('#error .button');
-	// The lab's header comes from eymeric.me's kit: checked when it loaded (needs the network).
+	// The panel is eymeric.me's <cq-notice>: the scene only places it and says why. Its own text is
+	// what shows without the kit.
+	c(await until(() => sd.querySelector('cq-notice')), 'scene: the notice shows');
+	const notice = sd.querySelector('cq-notice');
+	c(notice?.getAttribute('needs') === 'webgpu' && notice.getAttribute('slug') === sd.querySelector('cq-bar')?.getAttribute('slug'), "scene: it says what is missing, and which piece it is");
+	c(notice?.textContent.includes("doesn't work in this browser"), 'scene: its fallback text explains, in English');
+	// The rest comes from the kit: checked when it loaded (needs the network) and knows <cq-notice>.
 	const bar = sd.querySelector('cq-bar');
 	const barUp = await until(() => bar?.shadowRoot?.querySelector('.langs button'), 4000);
 	if (barUp) {
 		c(clicked(scene, bar.shadowRoot.querySelector('.lab')) === bar, "scene: a click on the header's way back reaches it");
 		c(clicked(scene, bar.shadowRoot.querySelector('.langs button')) === bar, "scene: the header's language switch stays clickable");
 	} else console.log('skip  the lab header (the kit from eymeric.me did not load)');
-	c(button && clicked(scene, button) === button && new URL(button.href).pathname === new URL('../../', location.href).pathname, `scene: the error's "${button?.textContent}" goes to the lab`);
-	c(sd.querySelector('#error').textContent.includes("doesn't work in this browser"), 'scene: the error explains, in English');
+	const back = notice?.shadowRoot?.querySelector('.back');
+	if (back) {
+		c(clicked(scene, back) === notice && new URL(back.href).pathname === '/en/chauquest/lab/', `scene: the notice's "${back.textContent}" goes to the site's lab`);
+		c(notice.shadowRoot.textContent.includes("doesn't work in this browser"), 'scene: the notice explains, in English');
+	} else console.log("skip  the notice's panel (this kit has no <cq-notice>)");
 
 	console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
 	console.log('TEST DONE');
