@@ -19,14 +19,14 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
   the nearest one; inside, the air is still and the fog full; the divergence sees them as still
   walls, the pressure doesn't push through them, and the velocity beside them loses its part going
   in (free slip). So a dash or a slash past a stone sends the fog around it. O turns them off.
-- **What stirs it** (`Hero.splats`): the body's path (radius and clearing grow with speed, so a run
-  or a dash cuts a trail) and five points along the stick, swept since the last frame and weighted
-  by how deep they are in the fog. The wave attack adds an outward ring after the projection, so
-  it pushes the fog away instead of swirling.
-- **Erase or wind** (F): by default the body and the stick wipe the fog away where they pass
-  (`carve`). In the wind mode they only move the air, and the fog thins wherever the air is faster
-  than 3.5 m/s (`windCalm`; rate `windThin` × the excess², per second), so the holes follow the
-  air and spread where it goes. `?fog=wind` starts in it.
+- **What stirs it** (`Hero.splats`): the body's path (its radius grows with speed) and five points
+  along the stick, swept since the last frame and weighted by how deep they are in the fog. The
+  wave attack adds an outward ring after the projection, so it pushes the air away instead of
+  swirling.
+- **What clears it**: nothing touches the fog directly; the body and the stick only move the air,
+  and the fog thins wherever the air is faster than 3.5 m/s (`windCalm`; rate `windThin` × the
+  excess², per second), so a run, a dash or a swing tears holes that follow the air and spread
+  where it goes. The fog refills toward 1 at `refill` per second.
 - **Sheets** (`fog.wgsl`): one 48 m plane, 193² vertices, drawn 16 times (instances), snapped to
   the hero. Each vertex is lifted to its sheet's height times the fog density over the ground. The
   alpha is one noise pattern the sim carries along its flow, the same for every sheet, softened
@@ -44,7 +44,6 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
 | 1 2 3 | tiny (0.6 m), medium (1.3 m), long (2.4 m) stick |
 | T / L / K | the sim texture on the ground (obstacles in black), sheets 16 → 4 → 1, wireframe |
 | O | obstacles in the sim on / off |
-| F | fog erased by the stick and the body, or thinned by fast wind |
 | G | sim area 16 × 16 m or 32 × 32 m (`?sim=32` starts with it) |
 | H / Esc | hide the HUD, free the mouse |
 

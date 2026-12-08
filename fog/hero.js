@@ -173,7 +173,7 @@ export class Hero {
 		const feet = [...this.pos];
 		const bodyVel = [this.vel[0], 0, this.vel[2]];
 		const speed = length(bodyVel);
-		splats.push({ a: this._prevFeet, b: feet, vel: scale(bodyVel, this.bodyPush), radius: 0.6 + 0.05 * speed, carve: 1.5 + 0.6 * speed });
+		splats.push({ a: this._prevFeet, b: feet, vel: scale(bodyVel, this.bodyPush), radius: 0.6 + 0.05 * speed });
 		this._prevFeet = feet;
 
 		const points = [];
@@ -187,14 +187,14 @@ export class Hero {
 				const s = length(v);
 				if (s > MAX_STICK_SPEED) v = scale(v, MAX_STICK_SPEED / s);
 				v = scale(v, Math.min(depth, 1));
-				splats.push({ a: this._prevStick[i], b: p, vel: v, radius: 0.3, carve: 5 * Math.min(depth, 1) });
+				splats.push({ a: this._prevStick[i], b: p, vel: v, radius: 0.3 });
 			});
 		this._prevStick = points;
 
 		for (const burst of this._bursts) {
 			burst.age += dt;
 			const x = burst.age / 0.5;
-			splats.push({ a: burst.center, b: burst.center, vel: [0, 0, 0], radius: 0.6 + 0.4 * this.stickLength, carve: 8 * (1 - x),
+			splats.push({ a: burst.center, b: burst.center, vel: [0, 0, 0], radius: 0.6 + 0.4 * this.stickLength,
 				ring: [12 * (1 - x), lerp(0.3, burst.reach, 1 - (1 - x) ** 2), 0.8] });
 		}
 		this._bursts = this._bursts.filter((b) => b.age < 0.5);

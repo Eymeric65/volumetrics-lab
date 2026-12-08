@@ -8,9 +8,6 @@ export const FLOATS_PER_SPLAT = 12;  // fluid.wgsl's Splat: three vec4
 export const MAX_OBSTACLES = 64;  // the nearest trunks and stones; a 16 m square holds ~10, a 32 m one ~40
 // The sim's side in cells (G), always 12.5 cm each: 16 m or 32 m.
 export const AREAS = [128, 256];
-// What clears the fog (F), fluid.wgsl's p.mode: the stick and the body wipe it away, or fast air
-// thins it (they only move the air).
-export const MODES = ['erase', 'wind'];
 
 export class FluidSim {
 	cells = 128;
@@ -19,9 +16,8 @@ export class FluidSim {
 	refill = 0.2;  // per second: the cleared fog creeps back
 	damping = 0.8;  // velocity kept after one second
 	vorticity = 6;  // confinement: how hard the swirls are kept spinning
-	mode = 0;  // index in MODES
-	windThin = 0.3;  // wind: thinning per (m/s)² over windCalm, per second
-	windCalm = 3.5;  // wind: m/s the fog takes without thinning
+	windThin = 0.3;  // the fog's thinning per (m/s)² of air speed over windCalm, per second
+	windCalm = 3.5;  // m/s of air the fog takes without thinning
 
 	obstaclesOn = true;  // O: the fog goes around the trunks and stones, or through them
 
@@ -105,7 +101,7 @@ export class FluidSim {
 		this.params.set(0, [shift[0], shift[1], count, dt]);
 		this.params.set(1, [this.cell, this.refill, this.damping, this.vorticity]);
 		this.params.set(2, [corner[0], corner[1], this.obstacleCount, 0]);
-		this.params.set(3, [this.mode, this.windThin, this.windCalm, 0]);
+		this.params.set(3, [this.windThin, this.windCalm, 0, 0]);
 		this.params.upload();
 
 		const encoder = this.device.createCommandEncoder();
@@ -128,7 +124,7 @@ export class FluidSim {
 		for (let i = 0; i < count; i++) {
 			const s = splats[i], a = this.toGrid(s.a), b = this.toGrid(s.b), ring = s.ring ?? [0, 0, 0];
 			f.set([a[0], a[1], b[0], b[1],
-				s.vel[0], s.vel[2], s.radius / this.cell, s.carve,
+				s.vel[0], s.vel[2], s.radius / this.cell, 0,
 				ring[0], ring[1] / this.cell, Math.max(ring[2] / this.cell, 0.5), 0], i * FLOATS_PER_SPLAT);
 		}
 		return f;

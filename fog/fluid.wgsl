@@ -1,7 +1,8 @@
 // A tiny 2D fluid (Stam 2003, "Real-Time Fluid Dynamics for Games"; Harris, GPU Gems ch. 38) on a
 // grid that scrolls with the player. state = (velocity.xy in m/s, fog density, pattern): density 1
 // is undisturbed fog, the pattern is the fog's noise, carried by the flow and relaxing back to
-// world_noise. The trunks and stones are solid cells (GPU Gems ch. 38, "Arbitrary Boundaries"):
+// world_noise. The fog thins where the air is fast (it mixes in the drier air above): nothing else
+// clears it. The trunks and stones are solid cells (GPU Gems ch. 38, "Arbitrary Boundaries"):
 // no flow into them, the pressure doesn't push through them, so the fog goes around.
 // One entry point per stage, dispatched in this order each step:
 //   obstacles   the distance to the nearest trunk or stone, per cell of this step's grid
@@ -13,7 +14,7 @@
 //   jacobi      one Jacobi iteration of the pressure (run 20 times, a <-> b)
 //   project     subtract the pressure gradient (the flow swirls instead of compressing), then add
 //               the wave attack's outward rings, which must stay divergent to push the fog away;
-//               no flow into the obstacles. In the wind mode, also thin the fog where the air is fast (F)
+//               no flow into the obstacles; then thin the fog where the air is fast
 // Port of ground-fog/fluid.glsl. Every stage reads sampled textures and writes another one (core
 // WebGPU has no read-write rgba16float storage): state 0 -> 1 (advect) -> 0 (project).
 #include "pattern.wgsl"
@@ -29,10 +30,9 @@ struct Params {
 	origin: vec2f,  // world cell of grid cell (0, 0)
 	obstacle_count: f32,
 	unused: f32,
-	mode: f32,  // what clears the fog (F): 0 erase, 1 wind, see sim.js's MODES
-	wind_thin: f32,  // wind: how fast air faster than wind_calm thins the fog, per (m/s)² per second
-	wind_calm: f32,  // wind: m/s the fog takes without thinning
-	unused2: f32,
+	wind_thin: f32,  // how fast air faster than wind_calm thins the fog, per (m/s)² per second
+	wind_calm: f32,  // m/s the fog takes without thinning
+	unused2: vec2f,
 }
 
 // In world metres. A trunk is a circle; a stone a box turned by `turn` (cos, sin) about Y.
@@ -44,7 +44,7 @@ struct Obstacle {
 // In grid cells (cell (i, j) is at (i, j)), velocities in m/s.
 struct Splat {
 	seg: vec4f,  // segment a.xy -> b.xy swept this step
-	push: vec4f,  // velocity.xy imparted, radius, carve (density removed per second)
+	push: vec4f,  // velocity.xy imparted, radius, unused
 	ring: vec4f,  // outward speed, ring radius, ring width, unused
 }
 
@@ -184,9 +184,6 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
 		let d = segment_distance(q, k.seg.xy, k.seg.zw);
 		let w = exp(-(d * d) / (k.push.z * k.push.z));
 		vel = mix(vel, k.push.xy, w);  // the stick drags the air along
-		if (p.mode == 0.0) {  // erase: the stick and the body wipe the fog away where they pass
-			density -= k.push.w * w * p.dt * density;
-		}
 	}
 	vel *= pow(p.damping, p.dt);
 	density += (1.0 - density) * (1.0 - exp(-p.refill * p.dt));
@@ -246,10 +243,6 @@ fn project(@builtin(global_invocation_id) id: vec3u) {
 		let w = exp(-x * x);
 		vel = mix(vel, out_dir / max(d, 1e-3) * k.ring.x, w);
 	}
-	var density = s.z;
-	if (p.mode == 1.0) {  // wind: fast air thins the fog (it mixes in the drier air above)
-		let fast = max(length(vel) - p.wind_calm, 0.0);
-		density *= exp(-p.wind_thin * fast * fast * p.dt);
-	}
-	textureStore(state_out, c, vec4f(slide(vel, c, size), density, s.w));
+	let fast = max(length(vel) - p.wind_calm, 0.0);  // fast air thins the fog
+	textureStore(state_out, c, vec4f(slide(vel, c, size), s.z * exp(-p.wind_thin * fast * fast * p.dt), s.w));
 }
