@@ -5,7 +5,9 @@ import { shader, texture, sampler, bindGroup, computePipeline, Uniforms } from '
 
 export const MAX_SPLATS = 64;
 export const FLOATS_PER_SPLAT = 12;  // fluid.wgsl's Splat: three vec4
-export const MAX_OBSTACLES = 32;  // the nearest trunks and stones; a 16 m square holds ~10
+export const MAX_OBSTACLES = 64;  // the nearest trunks and stones; a 16 m square holds ~10, a 32 m one ~40
+// The sim's side in cells (G), always 12.5 cm each: 16 m or 32 m.
+export const AREAS = [128, 256];
 // What clears the fog (F), fluid.wgsl's p.mode: the stick and the body wipe it away, or fast air
 // thins it (they only move the air).
 export const MODES = ['erase', 'wind'];
@@ -19,7 +21,7 @@ export class FluidSim {
 	vorticity = 6;  // confinement: how hard the swirls are kept spinning
 	mode = 0;  // index in MODES
 	windThin = 0.3;  // wind: thinning per (m/s)² over windCalm, per second
-	windCalm = 2.5;  // wind: m/s the fog takes without thinning
+	windCalm = 3.5;  // wind: m/s the fog takes without thinning
 
 	obstaclesOn = true;  // O: the fog goes around the trunks and stones, or through them
 
@@ -39,17 +41,32 @@ export class FluidSim {
 	}
 
 	async init() {
-		const device = this.device, n = this.cells;
+		const device = this.device;
+		this.obstacleBuffer = device.createBuffer({ size: MAX_OBSTACLES * 8 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+		this.splatBuffer = device.createBuffer({ size: MAX_SPLATS * FLOATS_PER_SPLAT * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+		this.params = new Uniforms(device, 4, 'fluid params');
+		this.module = await shader(device, 'fluid.wgsl');
+		this.sampler = sampler(device);
+		this._build();
+	}
+
+	// A new grid of `cells`², still and full of fog (the textures are rebuilt: rebind state and solid).
+	resize(cells) {
+		this.cells = cells;
+		this._started = false;
+		this._build();
+	}
+
+	// The textures at this.cells² and each stage's pipeline and bind group.
+	_build() {
+		const device = this.device, n = this.cells, module = this.module, smp = this.sampler;
+		this._textures?.forEach((t) => t.destroy());
 		const tex = (format) => texture(device, { size: [n, n], format });
 		this.state = [tex('rgba16float'), tex('rgba16float')];  // every step ends in state[0]
 		const pressure = [tex('r32float'), tex('r32float')];
 		const curl = tex('r32float'), div = tex('r32float');
 		this.solid = tex('r32float');  // distance to the nearest obstacle, m
-		this.obstacleBuffer = device.createBuffer({ size: MAX_OBSTACLES * 8 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-		this.splatBuffer = device.createBuffer({ size: MAX_SPLATS * FLOATS_PER_SPLAT * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-		this.params = new Uniforms(device, 4, 'fluid params');
-		const module = await shader(device, 'fluid.wgsl');
-		const smp = sampler(device);
+		this._textures = [...this.state, ...pressure, curl, div, this.solid];
 		const [s0, s1] = this.state, u = this.params.buffer, k = this.splatBuffer, o = this.solid;
 		// binding i = entry i, see fluid.wgsl; each stage only declares what it uses
 		const stage = (entry, resources) => {
