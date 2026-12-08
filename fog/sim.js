@@ -6,6 +6,9 @@ import { shader, texture, sampler, bindGroup, computePipeline, Uniforms } from '
 export const MAX_SPLATS = 64;
 export const FLOATS_PER_SPLAT = 12;  // fluid.wgsl's Splat: three vec4
 export const MAX_OBSTACLES = 32;  // the nearest trunks and stones; a 16 m square holds ~10
+// What clears the fog (F), fluid.wgsl's p.mode: the stick and the body wipe it away, or fast air
+// thins it (they only move the air).
+export const MODES = ['erase', 'wind'];
 
 export class FluidSim {
 	cells = 128;
@@ -14,6 +17,9 @@ export class FluidSim {
 	refill = 0.2;  // per second: the cleared fog creeps back
 	damping = 0.8;  // velocity kept after one second
 	vorticity = 6;  // confinement: how hard the swirls are kept spinning
+	mode = 0;  // index in MODES
+	windThin = 0.3;  // wind: thinning per (m/s)² over windCalm, per second
+	windCalm = 2.5;  // wind: m/s the fog takes without thinning
 
 	obstaclesOn = true;  // O: the fog goes around the trunks and stones, or through them
 
@@ -41,7 +47,7 @@ export class FluidSim {
 		this.solid = tex('r32float');  // distance to the nearest obstacle, m
 		this.obstacleBuffer = device.createBuffer({ size: MAX_OBSTACLES * 8 * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
 		this.splatBuffer = device.createBuffer({ size: MAX_SPLATS * FLOATS_PER_SPLAT * 4, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
-		this.params = new Uniforms(device, 3, 'fluid params');
+		this.params = new Uniforms(device, 4, 'fluid params');
 		const module = await shader(device, 'fluid.wgsl');
 		const smp = sampler(device);
 		const [s0, s1] = this.state, u = this.params.buffer, k = this.splatBuffer, o = this.solid;
@@ -82,6 +88,7 @@ export class FluidSim {
 		this.params.set(0, [shift[0], shift[1], count, dt]);
 		this.params.set(1, [this.cell, this.refill, this.damping, this.vorticity]);
 		this.params.set(2, [corner[0], corner[1], this.obstacleCount, 0]);
+		this.params.set(3, [this.mode, this.windThin, this.windCalm, 0]);
 		this.params.upload();
 
 		const encoder = this.device.createCommandEncoder();

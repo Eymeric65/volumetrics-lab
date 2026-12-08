@@ -7,19 +7,19 @@ import { shader, bindGroup, sampler, Uniforms } from '../common/gpu.js';
 import { perspective, viewMatrix, multiply, invert, length, lerp3 } from '../common/math.js';
 import { World, SAMPLES, grid, edges } from './world.js';
 import { Hero } from './hero.js';
-import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT } from './sim.js';
+import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT, MODES } from './sim.js';
 
 const LAYER_STEPS = [16, 4, 1];
 const HELP = {
 	fr: `{KeyW}{KeyA}{KeyS}{KeyD} se déplacer, Maj courir, Espace sauter, {KeyQ} / Ctrl foncer
 Clic gauche coup de bâton, clic droit onde de choc, {Digit1} {Digit2} {Digit3} bâton petit / moyen / long
-{KeyT} simulation au sol, {KeyL} plans 16 / 4 / 1, {KeyK} fil de fer, {KeyO} obstacles dans la simu, {KeyH} cacher, Échap souris`,
+{KeyT} simulation au sol, {KeyL} plans 16 / 4 / 1, {KeyK} fil de fer, {KeyO} obstacles dans la simu, {KeyF} brouillard effacé / soufflé, {KeyH} cacher, Échap souris`,
 	en: `{KeyW}{KeyA}{KeyS}{KeyD} move, Shift run, Space jump, {KeyQ} / Ctrl dash
 LMB slash, RMB wave attack, {Digit1} {Digit2} {Digit3} tiny / medium / long stick
-{KeyT} sim on the ground, {KeyL} sheets 16 / 4 / 1, {KeyK} wireframe, {KeyO} obstacles in the sim, {KeyH} hide, Esc mouse`,
+{KeyT} sim on the ground, {KeyL} sheets 16 / 4 / 1, {KeyK} wireframe, {KeyO} obstacles in the sim, {KeyF} fog erased / blown by the wind, {KeyH} hide, Esc mouse`,
 	ja: `{KeyW}{KeyA}{KeyS}{KeyD} 移動、Shift 走る、Space ジャンプ、{KeyQ} / Ctrl ダッシュ
 左クリック 斬る、右クリック 衝撃波、{Digit1} {Digit2} {Digit3} 棒 短 / 中 / 長
-{KeyT} 地面にシミュレーション表示、{KeyL} 板 16 / 4 / 1、{KeyK} ワイヤーフレーム、{KeyO} シミュの障害物、{KeyH} 隠す、Esc マウス`,
+{KeyT} 地面にシミュレーション表示、{KeyL} 板 16 / 4 / 1、{KeyK} ワイヤーフレーム、{KeyO} シミュの障害物、{KeyF} 霧 消す / 風で吹く、{KeyH} 隠す、Esc マウス`,
 };
 const NEAR = 0.05;
 const FAR = 400;
@@ -54,6 +54,7 @@ class FogScene {
 		this.sim = new FluidSim(device);
 		await this.sim.init();
 		this.sim.setObstacles(this.world.trunks, this.world.stones);
+		this.sim.mode = Math.max(MODES.indexOf(this.app.params.get('fog')), 0);  // ?fog=wind starts in that mode
 		this.showLayers(this.layerCount);
 		this.follow();
 
@@ -109,6 +110,7 @@ class FogScene {
 		if (input.hit('KeyL')) this.showLayers(LAYER_STEPS[(LAYER_STEPS.indexOf(this.shown) + 1) % LAYER_STEPS.length]);
 		if (input.hit('KeyK')) this.wire = !this.wire;
 		if (input.hit('KeyO')) this.sim.obstaclesOn = !this.sim.obstaclesOn;
+		if (input.hit('KeyF')) this.sim.mode = 1 - this.sim.mode;
 		hero.update(dt, (code) => input.key(code));
 		this.sim.step(dt, hero.pos, hero.splats, this.app.timer);
 		this.follow();
@@ -195,7 +197,7 @@ class FogScene {
 		const h = this.hero, s = this.sim;
 		this.app.hud(`${Math.round(this.app.fps)} fps   stick ${h.stickName} (${h.stickLength.toFixed(1)} m)   ${this.shown} sheets   ` +
 			`sim ${s.cells}² × ${s.cell.toFixed(3)} m   ${h.splats.length} splats   ` +
-			`obstacles ${s.obstaclesOn ? s.obstacleCount : 'off'}\n${this.app.timer.text()}\n${keys(HELP)}`);
+			`obstacles ${s.obstaclesOn ? s.obstacleCount : 'off'}   fog ${MODES[s.mode]}\n${this.app.timer.text()}\n${keys(HELP)}`);
 	}
 
 	// tests/test_fog.gd's schedule (frames at 60 fps), then the sim's state read back.
@@ -262,9 +264,10 @@ class FogScene {
 			speed = Math.max(speed, Math.hypot(s[0], s[1]));
 		}
 		test.check(length([t.dashTo[0] - t.dashFrom[0], 0, t.dashTo[2] - t.dashFrom[2]]) > 2.5, 'the dash covered ground');
-		test.check(density < 0.6, `fog cleared along the dash (mean density ${density.toFixed(2)})`);
+		const mode = MODES[sim.mode];
+		test.check(density < 0.6, `${mode}: fog cleared along the dash (mean density ${density.toFixed(2)})`);
 		test.check(speed > 0.3, `the air still moves along the dash (${speed.toFixed(2)} m/s)`);
-		test.check(at(feet)[2] < 0.3, `fog cleared under the hero (${at(feet)[2].toFixed(2)})`);
+		if (mode === 'erase') test.check(at(feet)[2] < 0.3, `fog cleared under the hero (${at(feet)[2].toFixed(2)})`);
 		let far = 0, farSpeed = 0;
 		for (const [ci, cj] of [[0, 0], [n - 12, 0], [0, n - 12], [n - 12, n - 12]])  // the corners, ~10 m away
 			for (let j = cj; j < cj + 12; j++)

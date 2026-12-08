@@ -13,7 +13,7 @@
 //   jacobi      one Jacobi iteration of the pressure (run 20 times, a <-> b)
 //   project     subtract the pressure gradient (the flow swirls instead of compressing), then add
 //               the wave attack's outward rings, which must stay divergent to push the fog away;
-//               no flow into the obstacles
+//               no flow into the obstacles. In the wind mode, also thin the fog where the air is fast (F)
 // Port of ground-fog/fluid.glsl. Every stage reads sampled textures and writes another one (core
 // WebGPU has no read-write rgba16float storage): state 0 -> 1 (advect) -> 0 (project).
 #include "pattern.wgsl"
@@ -29,6 +29,10 @@ struct Params {
 	origin: vec2f,  // world cell of grid cell (0, 0)
 	obstacle_count: f32,
 	unused: f32,
+	mode: f32,  // what clears the fog (F): 0 erase, 1 wind, see sim.js's MODES
+	wind_thin: f32,  // wind: how fast air faster than wind_calm thins the fog, per (m/s)² per second
+	wind_calm: f32,  // wind: m/s the fog takes without thinning
+	unused2: f32,
 }
 
 // In world metres. A trunk is a circle; a stone a box turned by `turn` (cos, sin) about Y.
@@ -180,7 +184,9 @@ fn advect(@builtin(global_invocation_id) id: vec3u) {
 		let d = segment_distance(q, k.seg.xy, k.seg.zw);
 		let w = exp(-(d * d) / (k.push.z * k.push.z));
 		vel = mix(vel, k.push.xy, w);  // the stick drags the air along
-		density -= k.push.w * w * p.dt * density;
+		if (p.mode == 0.0) {  // erase: the stick and the body wipe the fog away where they pass
+			density -= k.push.w * w * p.dt * density;
+		}
 	}
 	vel *= pow(p.damping, p.dt);
 	density += (1.0 - density) * (1.0 - exp(-p.refill * p.dt));
@@ -240,5 +246,10 @@ fn project(@builtin(global_invocation_id) id: vec3u) {
 		let w = exp(-x * x);
 		vel = mix(vel, out_dir / max(d, 1e-3) * k.ring.x, w);
 	}
-	textureStore(state_out, c, vec4f(slide(vel, c, size), s.zw));
+	var density = s.z;
+	if (p.mode == 1.0) {  // wind: fast air thins the fog (it mixes in the drier air above)
+		let fast = max(length(vel) - p.wind_calm, 0.0);
+		density *= exp(-p.wind_thin * fast * fast * p.dt);
+	}
+	textureStore(state_out, c, vec4f(slide(vel, c, size), density, s.w));
 }
