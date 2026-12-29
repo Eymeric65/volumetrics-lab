@@ -43,7 +43,7 @@ class FogScene {
 		this.wire = false;
 		this.stir = true;  // ?stir=0: the hero moves, the fog doesn't react
 		const take = !app.testing && SHOTS[app.params.get('shot')];  // ?shot=<name>: a scripted take (shots.js)
-		if (take) this.shot = { ...take, name: app.params.get('shot'), frames: Math.round(take.seconds * 24000 / 1001), frame: 0 };
+		if (take) this.shot = { ...take, name: app.params.get('shot'), frames: Math.ceil(take.seconds * 24000 / 1001), frame: 0 };
 		if (app.testing) {  // SwiftShader renders on the CPU: a small canvas
 			app.canvas.style.width = '640px';
 			app.canvas.style.height = '360px';
