@@ -69,8 +69,11 @@ once and stands a few seconds while the fog answers; `shots.js` writes such a wa
 (until, heading, m/s). Three cameras: one that doesn't move, high over the clearing, three
 quarters down (`nothing`, `v1`, `fails`, `final`, `simview`, in the 32 m sim so that its border
 stays out of the picture, except `simview`); one that follows the hero slowly, behind and above
-(`still`, `final-side`); and one that doesn't move, low, in front of two stones (`sheets-2` `-4`
-`-8` `-16`: one walk, four sheet counts). `fails` has a cut at 10 s: the fog starts again for its
+(`still`, `final-side`); and one that turns slowly and comes down into the fog, the hero a small
+figure between the far stones (`sheets-2` `-4` `-8` `-16`: one move, four sheet counts, in a fog
+1.2 m deep so that the camera has room: over it the counts look alike, level with its top and under
+it few sheets are flat panes with clear air between them and many are a mist). `still` and
+`nothing` give the fog a drift of 0.3 m/s: the demo's own fog stands still until it is stirred. `fails` has a cut at 10 s: the fog starts again for its
 second half.
 
 What a take turns off also works by hand, with or without a shot:
@@ -83,6 +86,8 @@ What a take turns off also works by hand, with or without a shot:
 | `damping=1` | the air isn't slowed (0.8 of the velocity kept per second) |
 | `vorticity=0` | no confinement: the swirls the advection smears out aren't kept up (6) |
 | `simview=1`, `stick=long`, `sim=32` | T, the stick, and the 32 m sim (G), from the start |
+| `drift=0.3` | the sheets slide their pattern along at that many m/s, the top ones now ahead, now behind (0: the pattern only moves where the sim carries it) |
+| `depth=1.2` | the fog's depth in metres (0.45: ankle high) |
 
 The first version of the sim in the video is `refill=0&damping=1&vorticity=0`.
 

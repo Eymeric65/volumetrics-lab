@@ -35,6 +35,8 @@ class FogScene {
 	layerCount = 16;
 	spacing = 0.25;  // m between the sheets' vertices: they snap to it so they don't swim
 	thickness = 0.7;  // opacity of all the sheets together, kept when some are hidden
+	fogDepth = 0.45;  // m: ankle high (?depth)
+	drift = 0;  // m/s: ?drift makes the sheets slide their pattern, each at its own speed
 
 	constructor(app) {
 		this.app = app;
@@ -62,7 +64,7 @@ class FogScene {
 		this._switches();
 		this.follow();
 
-		this.frame = new Uniforms(device, 16, 'frame');
+		this.frame = new Uniforms(device, 17, 'frame');
 		const heights = buffer(device, this.world.heights, GPUBufferUsage.STORAGE);
 		this.shared = [this.frame.buffer, heights, this.sim.state[0], sampler(device)];  // frame.wgsl
 		const [scene, fog] = await Promise.all([shader(device, 'scene.wgsl'), shader(device, 'fog.wgsl')]);
@@ -85,7 +87,8 @@ class FogScene {
 
 	// What the video turns off, from the URL or else from the shot: ?sheets=2|4|8|16, ?stir=0,
 	// ?refill=0&damping=1&vorticity=0 (the first version of the sim: nothing pushed back toward
-	// rest, no confinement), ?simview=1 (T), ?stick=tiny|medium|long. The shot also places the hero
+	// rest, no confinement), ?simview=1 (T), ?stick=tiny|medium|long, ?drift=0.3 (m/s: the sheets
+	// slide their pattern along), ?depth=1.2 (m: a deeper fog). The shot also places the hero
 	// and sets the camera's arm.
 	_switches() {
 		const { params } = this.app, set = this.shot?.set ?? {}, sim = this.sim, hero = this.hero;
@@ -96,6 +99,8 @@ class FogScene {
 		sim.vorticity = Number(opt('vorticity', sim.vorticity));
 		sim.damping = Number(opt('damping', sim.damping));
 		this.simView = Number(opt('simview', 0)) !== 0;
+		this.fogDepth = Number(opt('depth', this.fogDepth));
+		this.drift = Number(opt('drift', this.drift));
 		hero.setStick(opt('stick', hero.stickName));
 		if (!this.shot) return;
 		const [x, z] = this.shot.at;
@@ -172,6 +177,7 @@ class FogScene {
 		f.set(11, [+this.simView, +this.wire, NEAR, FAR]);
 		f.set(12, [canvas.width, canvas.height, 1, this.shown]);
 		this.world.wisps.forEach((w, i) => f.set(13 + i, [...w, 0]));
+		f.set(16, [this.drift, this.fogDepth, 0, 0]);
 		f.upload();
 		device.queue.writeBuffer(this.body, 0, new Float32Array(this.hero.mesh().data));
 

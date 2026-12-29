@@ -42,6 +42,10 @@ function legs(...list) {
 // isn't slowed) and the swirls aren't kept up.
 const FIRST = { refill: 0, damping: 1, vorticity: 0, stick: 'long', sim: 32 };
 
+// The drift given to the fog that doesn't react (still, nothing), m/s: the demo's own fog stands
+// still until something stirs it, and from above that reads as a painted floor.
+const DRIFT = 0.3;
+
 // A camera that doesn't move: high over the clearing's middle, three quarters down, the stones at
 // the top of the picture, in the 32 m sim: its border is out of the picture.
 const HIGH = { cam: { arm: 9, eye: 0.5 }, fov: 50, aim: [0, 0.4], yaw: [[0, 0]], pitch: [[0, -46]] };
@@ -54,21 +58,22 @@ const CALM = {
 	cues: [[3.6, 'slash'], [7.6, 'slash'], [12.8, 'wave']],
 };
 
-// The sheets' take, the same for 2, 4, 8 and 16: a camera that doesn't move, low, two stones and
-// the trees behind the fog bank; the hero walks in from the far left, stops, comes nearer, and
-// walks off again. What stands in the fog shows the sheets: its foot is cut in as many bands.
+// The sheets' take, the same for 2, 4, 8 and 16: the hero is a small figure walking between the far
+// stones, and the camera, turning slowly, comes down into the fog in three steps: over it, level
+// with its top (6 to 8 s), just under it (11 to 15.5 s), then inside (18.5 s). Few sheets are flat panes with clear
+// air between them, many are a mist. The fog is 1.2 m deep here, not 0.45: room for the camera.
 const sheets = (count) => ({
-	seconds: 20, set: { sheets: count, stir: 0, stick: 'long' }, at: [-4.5, -7.3], cam: { arm: 6.5, eye: 0.6 }, fov: 55,
-	aim: [1.5, -7.5], yaw: [[0, 0]], pitch: [[0, -10]],
-	...legs([3, 252, 2.2], [7, 252, 0], [7.8, 150, 2.2], [13, 150, 0], [14.4, 60, 2.2], [20, 60, 0]),
-	cues: [[4.2, 'slash'], [10, 'slash']],
+	seconds: 20, set: { sheets: count, stir: 0, stick: 'long', sim: 32, depth: 1.2 }, at: [-4, -6.5], cam: { arm: 10, eye: 0.3 }, fov: 50,
+	aim: [0, -3], yaw: [[0, -20], [20, -8]], pitch: [[0, -16], [1.5, -16], [6, -6.3], [8, -6.3], [11, -4.6], [15.5, -4.6], [18.5, -2.6]],
+	...legs([2, 270, 0], [5.4, 270, 2.2], [9, 270, 0], [12.4, 90, 2.2], [16, 90, 0], [19, 270, 2.2], [20, 270, 0]),
+	cues: [[7, 'slash'], [14, 'slash']],
 });
 
 export const SHOTS = {
-	// A fog that doesn't react: a slow walk across the clearing, a stop, two swings, and on; seen
-	// from behind and above.
+	// A fog that doesn't react, only drifts: a slow walk across the clearing, a stop, two swings,
+	// and on; seen from behind and above.
 	still: {
-		seconds: 20, set: { stir: 0, stick: 'long' }, at: [1.5, 6], cam: { arm: 6.5, eye: 1.2 }, fov: 60,
+		seconds: 20, set: { stir: 0, stick: 'long', drift: DRIFT }, at: [1.5, 6], cam: { arm: 6.5, eye: 1.2 }, fov: 60,
 		...legs([3.4, 10, 2.4], [9.5, 10, 0], [13.5, 110, 2.2], [20, 110, 0]),
 		follow: 1.5, side: 35, pitch: [[0, -26]],
 		cues: [[4.4, 'slash'], [6.8, 'slash'], [15, 'slash']],
@@ -77,9 +82,9 @@ export const SHOTS = {
 	'sheets-4': sheets(4),
 	'sheets-8': sheets(8),
 	'sheets-16': sheets(16),
-	// Stands and swings the stick, walks a few metres, swings again: the fog doesn't move.
+	// Stands and swings the stick, walks a few metres, swings again: the fog drifts on, untouched.
 	nothing: {
-		...HIGH, seconds: 20, set: { stir: 0, stick: 'long', sim: 32 }, at: [1.5, 1],
+		...HIGH, seconds: 20, set: { stir: 0, stick: 'long', sim: 32, drift: DRIFT }, at: [1.5, 1],
 		...legs([7, 300, 0], [9, 90, 2.5], [14.2, 90, 0], [15.4, 330, 2.5], [20, 330, 0]),
 		cues: [[1, 'slash'], [3.2, 'slash'], [5.4, 'slash'], [10.2, 'slash'], [12.4, 'slash'], [16.6, 'slash']],
 	},

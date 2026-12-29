@@ -10,7 +10,7 @@
 
 const N = 193u;  // vertices per side: 48 m at 0.25 m
 const SPACING = 0.25;
-const FOG_DEPTH = 0.45;  // m: ankle high
+const DRIFT = vec2f(0.8, 0.6);  // the way the sheets drift, when a shot makes them (frame.take.x)
 const FOG_COLOR = vec3f(0.6, 0.68, 0.78);
 const SOFTNESS = 0.55;  // width of each sheet's threshold: wide hides the sheet edges
 const SOFT_EDGE = 0.15;  // m: fade where the sheet meets the ground or a prop
@@ -39,8 +39,9 @@ fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) sheet: u32) -> She
 	let xz = (vec2f(f32(i % N), f32(i / N)) - 0.5 * f32(N - 1u)) * SPACING + frame.fog.xy;
 	let s = sim(xz);
 	let t = frame.cam.w;
-	var lift = layer * FOG_DEPTH * clamp(s.z, 0.0, 1.6);
-	lift += 0.15 * FOG_DEPTH * layer * sin(t * 0.7 + xz.x * 0.6) * cos(t * 0.5 + xz.y * 0.5);
+	let depth = frame.take.y;  // m: ankle high (0.45)
+	var lift = layer * depth * clamp(s.z, 0.0, 1.6);
+	lift += 0.15 * depth * layer * sin(t * 0.7 + xz.x * 0.6) * cos(t * 0.5 + xz.y * 0.5);
 	let world = vec3f(xz.x, ground(xz) + 0.02 + lift, xz.y);
 	return Sheet(frame.view_proj * vec4f(world, 1.0), world, layer);
 }
@@ -48,7 +49,11 @@ fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) sheet: u32) -> She
 @fragment
 fn fs(v: Sheet) -> @location(0) vec4f {
 	let s = sim(v.world.xz);
-	let n = s.w;
+	var n = s.w;
+	if (frame.take.x > 0.0) {  // the sheets slide the pattern along, the top ones now ahead, now behind
+		let t = frame.cam.w;
+		n = sim(v.world.xz - DRIFT * frame.take.x * (t + 1.5 * (v.layer - 0.5) * sin(0.4 * t))).w;
+	}
 	let cover = s.z * mix(0.6, 1.4, n);  // the fog's local height, 0..~1.4
 	var alpha = frame.fog.z * smoothstep(v.layer - SOFTNESS, v.layer + SOFTNESS * 0.5, cover);
 
