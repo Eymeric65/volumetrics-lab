@@ -8,6 +8,7 @@ import { perspective, viewMatrix, multiply, invert, length, lerp3 } from '../com
 import { World, SAMPLES, grid, edges } from './world.js';
 import { Hero } from './hero.js';
 import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT, AREAS } from './sim.js';
+import { SHOTS, play } from './shots.js';
 
 const LAYER_STEPS = [16, 4, 1];
 const HELP = {
@@ -40,6 +41,9 @@ class FogScene {
 		this.time = 0;
 		this.simView = false;
 		this.wire = false;
+		this.stir = true;  // ?stir=0: the hero moves, the fog doesn't react
+		const take = !app.testing && SHOTS[app.params.get('shot')];  // ?shot=<name>: a scripted take (shots.js)
+		if (take) this.shot = { ...take, name: app.params.get('shot'), frames: Math.round(take.seconds * 24000 / 1001), frame: 0 };
 		if (app.testing) {  // SwiftShader renders on the CPU: a small canvas
 			app.canvas.style.width = '640px';
 			app.canvas.style.height = '360px';
@@ -55,7 +59,7 @@ class FogScene {
 		if (this.app.params.get('sim') === '32') this.sim.cells = AREAS[1];  // ?sim=32 starts with the 32 m sim
 		await this.sim.init();
 		this.sim.setObstacles(this.world.trunks, this.world.stones);
-		this.showLayers(this.layerCount);
+		this._switches();
 		this.follow();
 
 		this.frame = new Uniforms(device, 16, 'frame');
@@ -79,6 +83,27 @@ class FogScene {
 		this.bodyIndex = indexed(device, new Uint32Array(body.index));
 	}
 
+	// What the video turns off, from the URL or else from the shot: ?sheets=2|4|8|16, ?stir=0,
+	// ?refill=0&damping=1&vorticity=0 (the first version of the sim: nothing pushed back toward
+	// rest, no confinement), ?simview=1 (T), ?stick=tiny|medium|long. The shot also places the hero
+	// and sets the camera's arm.
+	_switches() {
+		const { params } = this.app, set = this.shot?.set ?? {}, sim = this.sim, hero = this.hero;
+		const opt = (name, normal) => params.get(name) ?? set[name] ?? normal;
+		this.showLayers(Number(opt('sheets', this.layerCount)));
+		this.stir = Number(opt('stir', 1)) !== 0;
+		sim.refill = Number(opt('refill', sim.refill));
+		sim.vorticity = Number(opt('vorticity', sim.vorticity));
+		sim.damping = Number(opt('damping', sim.damping));
+		this.simView = Number(opt('simview', 0)) !== 0;
+		hero.setStick(opt('stick', hero.stickName));
+		if (!this.shot) return;
+		const [x, z] = this.shot.at;
+		hero.place([x, this.world.heightAt(x, z), z]);
+		hero.modelYaw = this.shot.go[0][1] * Math.PI / 180;
+		Object.assign(hero, this.shot.cam);
+	}
+
 	// Shows `count` sheets, bottom first (the reveal: 16, 4, 1), with the opacity that keeps the
 	// same total thickness.
 	showLayers(count) {
@@ -97,6 +122,12 @@ class FogScene {
 	update(dt) {
 		const { input, testing } = this.app, hero = this.hero;
 		this.time += dt;
+		if (this.shot) {  // the shot's inputs, not the keyboard's
+			hero.update(dt, play(this.shot, hero, this.shot.frame++, () => { this.sim.resize(this.sim.cells); this._bindSim(); }));
+			this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
+			this.follow();
+			return;
+		}
 		for (const button of input.clicks) {  // the first click captures the mouse, as in Godot
 			if (!input.locked && !testing) input.lock();
 			else if (button === 0) hero.slash();
@@ -115,7 +146,7 @@ class FogScene {
 			this._bindSim();
 		}
 		hero.update(dt, (code) => input.key(code));
-		this.sim.step(dt, hero.pos, hero.splats, this.app.timer);
+		this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
 		this.follow();
 	}
 

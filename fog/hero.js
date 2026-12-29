@@ -13,7 +13,6 @@ const REST = [-0.3, -0.5];  // stick pose: yaw, pitch (radians, in the model's f
 const STICK_SAMPLES = 5;
 const MAX_STICK_SPEED = 20;
 const RADIUS = 0.35;
-const ARM = 4.5;
 
 export class Hero {
 	walkSpeed = 3.5;
@@ -24,6 +23,10 @@ export class Hero {
 	stirHeight = 1;  // m: the stick stirs the fog from up to this high over the ground
 	bodyPush = 1.6;  // the air shoved aside moves faster than the body
 	mouseSensitivity = 0.003;
+	arm = 4.5;  // m: the camera's distance
+	eye = 1.6;  // m over the feet: what the camera looks at
+	steer = null;  // a shot's own direction: world space, up to 1 long (an analog stick), instead of the keys
+	aim = null;  // a shot's own point for the camera to look at, instead of the hero
 
 	constructor(world) {
 		this.world = world;
@@ -96,6 +99,7 @@ export class Hero {
 		const input = [+key('KeyD') - +key('KeyA'), 0, +key('KeyS') - +key('KeyW')];
 		let dir = rotY(input, this.yaw);
 		dir = length(dir) > 0 ? scale(dir, 1 / length(dir)) : dir;
+		if (this.steer) dir = this.steer;
 		const speed = key('ShiftLeft') || key('ShiftRight') ? this.runSpeed : this.walkSpeed;
 		this._dashLeft -= dt;
 		let target = scale(dir, speed);
@@ -204,14 +208,14 @@ export class Hero {
 	// The spring-arm camera: right, up, back axes and position. The arm is shortened where the
 	// ground would come between the hero and the camera (the props are ignored).
 	camera() {
-		const pivot = add(this.pos, [0, 1.6, 0]);
+		const pivot = add(this.aim ?? this.pos, [0, this.eye, 0]);
 		const turn = (v) => rotY(rotX(v, this.pitch), this.yaw);
 		const back = turn([0, 0, 1]);
-		let arm = ARM;
+		let arm = this.arm;
 		for (let i = 1; i <= 24; i++) {
-			const q = add(pivot, scale(back, ARM * i / 24));
+			const q = add(pivot, scale(back, this.arm * i / 24));
 			if (q[1] < this.world.heightAt(q[0], q[2]) + 0.15) {
-				arm = Math.max(ARM * (i - 1) / 24, 0.3);
+				arm = Math.max(this.arm * (i - 1) / 24, 0.3);
 				break;
 			}
 		}

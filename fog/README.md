@@ -48,3 +48,35 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
 | H / Esc | hide the HUD, free the mouse |
 
 The first click captures the mouse (as in Godot); dragging with a button held also turns the camera.
+
+## Shots for the video
+
+`?shot=<name>` plays one of `shots.js`'s scripted takes: no HUD, no header, the hero driven by the
+take's inputs (heading, speed, dash, slash, wave attack, stick, camera) instead of the keyboard, in
+steps of one 23.976 fps frame (1001/24000 s) whatever the display does, so a take is the same frame
+for frame on every run. The page waits for `window.__shot.step()` (one frame, drawn offscreen at
+`?w` × `?h`, 3840 × 2160 by default; resolves when the GPU is done) and `read()` gives its pixels;
+`&play` plays it live on the canvas instead.
+
+```
+CHROME=/path/to/chrome node tests/record.mjs final ~/Movies/final.mov   # ProRes 422 HQ, 4K, 23.976 fps, on the real GPU
+node tests/record.mjs final --frames 48 --hash                          # a hash per frame: two runs give the same
+node tests/record.mjs v1 look.mov --size 960x540 --query "refill=0.05"  # a quick look, with a switch changed
+```
+
+The takes: `still`, `sheets-2` `-4` `-8` `-16` (one walk, four sheet counts), `nothing`, `v1`,
+`fails` (cut at 12.5 s: the fog starts again for its second half), `final`, `final-side`, `simview`.
+
+What a take turns off also works by hand, with or without a shot:
+
+| Query | |
+|---|---|
+| `sheets=2` (4, 8, 16) | that many sheets, the same total thickness |
+| `stir=0` | the sim gets no splats: the hero moves, the fog doesn't react |
+| `refill=0` | the density (and the pattern) isn't pushed back toward still fog (`sim.js`: 0.2 per second) |
+| `damping=1` | the air isn't slowed (0.8 of the velocity kept per second) |
+| `vorticity=0` | no confinement: the swirls the advection smears out aren't kept up (6) |
+| `simview=1`, `stick=long` | T, and the stick, from the start |
+
+The first version of the sim in the video is `refill=0&damping=1&vorticity=0`.
+
