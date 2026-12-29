@@ -64,8 +64,12 @@ node tests/record.mjs final --frames 48 --hash                          # a hash
 node tests/record.mjs v1 look.mov --size 960x540 --query "refill=0.05"  # a quick look, with a switch changed
 ```
 
-The takes: `still`, `sheets-2` `-4` `-8` `-16` (one walk, four sheet counts), `nothing`, `v1`,
-`fails` (cut at 12.5 s: the fog starts again for its second half), `final`, `final-side`, `simview`.
+The takes are 12 to 16 s, the action from their first second. Two cameras: one that doesn't move,
+high over the clearing, three quarters down (`nothing`, `v1`, `fails`, `final`, `simview`: the hero
+runs laps around its target, in the 32 m sim so that its border stays out of the picture, except
+`simview`), and one that follows behind the hero (`still`, `final-side`) or beside it (`sheets-2`
+`-4` `-8` `-16`: one walk along the stones, four sheet counts). `fails` has a cut at 8 s: the fog
+starts again for its second half.
 
 What a take turns off also works by hand, with or without a shot:
 
@@ -76,7 +80,7 @@ What a take turns off also works by hand, with or without a shot:
 | `refill=0` | the density (and the pattern) isn't pushed back toward still fog (`sim.js`: 0.2 per second) |
 | `damping=1` | the air isn't slowed (0.8 of the velocity kept per second) |
 | `vorticity=0` | no confinement: the swirls the advection smears out aren't kept up (6) |
-| `simview=1`, `stick=long` | T, and the stick, from the start |
+| `simview=1`, `stick=long`, `sim=32` | T, the stick, and the 32 m sim (G), from the start |
 
 The first version of the sim in the video is `refill=0&damping=1&vorticity=0`.
 

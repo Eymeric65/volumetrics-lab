@@ -56,7 +56,7 @@ class FogScene {
 		this.hero = new Hero(this.world);
 		this.hero.place([0, this.world.heightAt(0, 3) + 0.2, 3]);
 		this.sim = new FluidSim(device);
-		if (this.app.params.get('sim') === '32') this.sim.cells = AREAS[1];  // ?sim=32 starts with the 32 m sim
+		if ((this.app.params.get('sim') ?? this.shot?.set?.sim) == 32) this.sim.cells = AREAS[1];  // ?sim=32 starts with the 32 m sim
 		await this.sim.init();
 		this.sim.setObstacles(this.world.trunks, this.world.stones);
 		this._switches();
@@ -104,6 +104,13 @@ class FogScene {
 		Object.assign(hero, this.shot.cam);
 	}
 
+	// A cut in a shot: the fog starts again, still and full, the hero at [x, z].
+	_fresh([x, z]) {
+		this.sim.resize(this.sim.cells);
+		this._bindSim();
+		this.hero.place([x, this.world.heightAt(x, z), z]);
+	}
+
 	// Shows `count` sheets, bottom first (the reveal: 16, 4, 1), with the opacity that keeps the
 	// same total thickness.
 	showLayers(count) {
@@ -123,7 +130,7 @@ class FogScene {
 		const { input, testing } = this.app, hero = this.hero;
 		this.time += dt;
 		if (this.shot) {  // the shot's inputs, not the keyboard's
-			hero.update(dt, play(this.shot, hero, this.shot.frame++, () => { this.sim.resize(this.sim.cells); this._bindSim(); }));
+			hero.update(dt, play(this.shot, hero, this.shot.frame++, (at) => this._fresh(at)));
 			this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
 			this.follow();
 			return;
@@ -154,7 +161,7 @@ class FogScene {
 		const { device, canvas, timer } = this.app;
 		this._targets();
 		const cam = this.hero.camera();
-		const viewProj = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, NEAR, FAR), viewMatrix(cam.pos, cam.right, cam.up, cam.back));
+		const viewProj = multiply(perspective((this.shot?.fov ?? 70) * Math.PI / 180, canvas.width / canvas.height, NEAR, FAR), viewMatrix(cam.pos, cam.right, cam.up, cam.back));
 		const f = this.frame, corner = this.sim.origin();
 		f.data.set(viewProj, 0);
 		f.data.set(invert(viewProj), 16);

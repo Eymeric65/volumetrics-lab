@@ -110,7 +110,7 @@ export class Hero {
 		v[1] = this.onFloor ? -0.1 : v[1] - 9.8 * dt;
 		if (this.onFloor && key('Space')) v[1] = this.jumpSpeed;
 		this._slide(dt);
-		const face = this.attack === '' ? dir : rotY([0, 0, -1], this.yaw);
+		const face = this.attack === '' || this.steer ? dir : rotY([0, 0, -1], this.yaw);  // a shot strikes where it heads
 		if (length(face) > 0.1) {
 			const want = Math.atan2(-face[0], -face[2]);
 			const turn = Math.atan2(Math.sin(want - this.modelYaw), Math.cos(want - this.modelYaw));  // lerp_angle
