@@ -4,6 +4,7 @@
 // as they grow (the hero's yaw); a heading equal to the camera's yaw walks away from the camera.
 //   go      heading, [seconds, degrees] keys, straight lines between them (a steady turn is an arc)
 //   speed   m/s, [seconds, m/s] keys: 0 stands, up to 3.5 walks, up to 7 runs
+//   legs    writes go and speed for a calm walk: walk, stop, turn on the spot (see below)
 //   yaw, pitch   the camera, [seconds, degrees] keys, eased
 //   follow, side   instead of yaw: the camera stays behind the hero (or `side` degrees around
 //           it), catching up with its turns at `follow` per second
@@ -11,7 +12,8 @@
 //   reach   the camera's arm when it changes, [seconds, m] keys, eased
 //   aim     the camera looks at the point [x, z], not at the hero: it doesn't move
 //   cues    [seconds, what]: dash, slash, wave, a stick (tiny, medium, long), or fresh with
-//           [x, z] (a cut in the take: the fog starts again, still and full, the hero there)
+//           [x, z] (a cut in the take: the fog starts again, still and full, the hero there,
+//           facing its heading)
 import { smoothstep } from '../common/math.js';
 import { rotY } from './world.js';
 import { STICKS } from './hero.js';
@@ -19,77 +21,95 @@ import { STICKS } from './hero.js';
 const DEG = Math.PI / 180;
 const FRAME = 1001 / 24000;  // s, common/app.js's SHOT_STEP
 
-// Every `gap` seconds from `from` to `to`.
-const every = (what, from, to, gap) => Array.from({ length: Math.floor((to - from) / gap) + 1 }, (_, i) => [from + i * gap, what]);
+// How long the hero takes from one leg's pace and heading to the next's.
+const RAMP = 0.25;
+
+// A walk as legs [until, heading, m/s], one after the other: each is held to its end, the next
+// reached in RAMP seconds. A leg at 0 m/s stands (the hero keeps facing the way it came); a short
+// one at 0.6 m/s turns it on the spot.
+function legs(...list) {
+	const go = [], speed = [];
+	let from = 0;
+	for (const [until, heading, pace] of list) {
+		go.push([from, heading], [until, heading]);
+		speed.push([from, pace], [until, pace]);
+		from = until + RAMP;
+	}
+	return { go, speed };
+}
 
 // The first version of the sim: nothing is pushed back toward rest (the fog isn't refilled, the air
 // isn't slowed) and the swirls aren't kept up.
 const FIRST = { refill: 0, damping: 1, vorticity: 0, stick: 'long', sim: 32 };
 
 // A camera that doesn't move: high over the clearing's middle, three quarters down, the stones at
-// the top of the picture. The hero runs 2.4 m around the middle (a lap in 2.15 s at 7 m/s,
-// 167 degrees per second), in the 32 m sim: its border is out of the picture.
-const HIGH = { cam: { arm: 7.5, eye: 0.5 }, fov: 50, aim: [0, 0.6], yaw: [[0, 0]], pitch: [[0, -44]], at: [2.4, 0] };
+// the top of the picture, in the 32 m sim: its border is out of the picture.
+const HIGH = { cam: { arm: 9, eye: 0.5 }, fov: 50, aim: [0, 0.4], yaw: [[0, 0]], pitch: [[0, -46]] };
 
-// The sheets' take, the same for 2, 4, 8 and 16: a walk along the stones, seen low from the side.
+// The calm take of the finished fog (final, simview): a slow walk in from the left, a swing, a
+// swing from another side, a walk up the picture, a wave attack; the fog is left alone after each.
+const CALM = {
+	at: [-7.5, 1.2],
+	...legs([2.8, 270, 3], [6.6, 270, 0], [7.1, 150, 0.6], [10.4, 150, 0], [11.8, 45, 3], [20, 45, 0]),
+	cues: [[3.6, 'slash'], [7.6, 'slash'], [12.8, 'wave']],
+};
+
+// The sheets' take, the same for 2, 4, 8 and 16: a camera that doesn't move, low, two stones and
+// the trees behind the fog bank; the hero walks in from the far left, stops, comes nearer, and
+// walks off again. What stands in the fog shows the sheets: its foot is cut in as many bands.
 const sheets = (count) => ({
-	seconds: 12, set: { sheets: count, stir: 0 }, at: [7.1, 0], cam: { arm: 3.2, eye: 1 }, fov: 60,
-	go: [[0, 0], [12, 290]], speed: [[0, 3]],
-	follow: 6, side: -90, pitch: [[0, -6]],
+	seconds: 20, set: { sheets: count, stir: 0, stick: 'long' }, at: [-4.5, -7.3], cam: { arm: 6.5, eye: 0.6 }, fov: 55,
+	aim: [1.5, -7.5], yaw: [[0, 0]], pitch: [[0, -10]],
+	...legs([3, 252, 2.2], [7, 252, 0], [7.8, 150, 2.2], [13, 150, 0], [14.4, 60, 2.2], [20, 60, 0]),
+	cues: [[4.2, 'slash'], [10, 'slash']],
 });
 
 export const SHOTS = {
-	// A fog that doesn't react: a run around the clearing, seen from behind and above.
+	// A fog that doesn't react: a slow walk across the clearing, a stop, two swings, and on; seen
+	// from behind and above.
 	still: {
-		seconds: 14, set: { stir: 0 }, at: [4.5, 0], cam: { arm: 4.2 }, fov: 60,
-		go: [[0, 0], [14, 980]], speed: [[0, 5.5]],
-		follow: 3, pitch: [[0, -30]],
+		seconds: 20, set: { stir: 0, stick: 'long' }, at: [1.5, 6], cam: { arm: 6.5, eye: 1.2 }, fov: 60,
+		...legs([3.4, 10, 2.4], [9.5, 10, 0], [13.5, 110, 2.2], [20, 110, 0]),
+		follow: 1.5, side: 35, pitch: [[0, -26]],
+		cues: [[4.4, 'slash'], [6.8, 'slash'], [15, 'slash']],
 	},
 	'sheets-2': sheets(2),
 	'sheets-4': sheets(4),
 	'sheets-8': sheets(8),
 	'sheets-16': sheets(16),
-	// Runs a circle and swings the stick: the fog doesn't move.
+	// Stands and swings the stick, walks a few metres, swings again: the fog doesn't move.
 	nothing: {
-		...HIGH, seconds: 14, set: { stir: 0, stick: 'long', sim: 32 },
-		go: [[0, 0], [14, 2340]], speed: [[0, 7]],
-		cues: every('slash', 0.4, 13.5, 0.7),
+		...HIGH, seconds: 20, set: { stir: 0, stick: 'long', sim: 32 }, at: [1.5, 1],
+		...legs([7, 300, 0], [9, 90, 2.5], [14.2, 90, 0], [15.4, 330, 2.5], [20, 330, 0]),
+		cues: [[1, 'slash'], [3.2, 'slash'], [5.4, 'slash'], [10.2, 'slash'], [12.4, 'slash'], [16.6, 'slash']],
 	},
-	// The first version of the sim: what the hero opens stays open.
+	// The first version of the sim: one swing, and what it opens stays open; a walk, another.
 	v1: {
-		...HIGH, seconds: 14, set: FIRST,
-		go: [[0, 0], [14, 2340]], speed: [[0, 7]],
-		cues: every('slash', 0.4, 13.5, 0.7),
+		...HIGH, seconds: 20, set: FIRST, at: [-3, 0.5],
+		...legs([5, 300, 0], [7.4, 270, 2.5], [12, 270, 0], [13.8, 30, 2.5], [20, 30, 0]),
+		cues: [[1, 'slash'], [8.4, 'slash'], [15, 'slash']],
 	},
-	// What was wrong with it: blown fog that doesn't come back while the hero runs on further off,
-	// then (a cut at 8 s, fresh fog) slashes on a straight walk: the fog slides, no curl.
+	// What was wrong with it: four swings blow the fog away, the hero steps back and waits, it
+	// doesn't come back; then (a cut at 10 s, fresh fog) a swing on a slow straight walk: the fog
+	// slides away, no curl.
 	fails: {
-		...HIGH, seconds: 16, set: FIRST,
-		go: [[0, 0], [4.31, 720], [4.76, 720], [8, 1261], [8.01, -90], [10, -90], [10.5, 90], [12.5, 90], [13, 270], [15, 270], [15.5, 450]],
-		speed: [[0, 7], [8, 7], [8.01, 3.5]],
-		cues: [...every('slash', 0.4, 4.2, 0.7), [8, 'fresh', [-3.6, 1.2]], ...every('slash', 8.2, 15.8, 0.6)],
+		...HIGH, seconds: 20, set: FIRST, at: [0, 0], cam: { arm: 11, eye: 0.5 },
+		...legs([1.2, 0, 0], [1.6, 90, 0.6], [2.4, 90, 0], [2.8, 180, 0.6], [3.6, 180, 0], [4, 270, 0.6], [4.9, 270, 0], [5.8, 90, 2.5], [10, 270, 0], [13, 270, 2.5], [20, 270, 0]),
+		cues: [[0.6, 'slash'], [1.8, 'slash'], [3, 'slash'], [4.2, 'slash'], [10, 'fresh', [-6, 0.5]], [11.6, 'slash'], [14.6, 'slash']],
 	},
-	// The fog as it is now: two laps slashing and dashing, a turning combo in the middle, a wave
-	// attack, two more laps, and a last, wider wave.
-	final: {
-		...HIGH, seconds: 16, set: { stick: 'long', sim: 32 },
-		go: [[0, 0], [4.31, 720], [4.43, 810], [4.85, 810], [7.05, 1114], [8.74, 1114], [8.86, 1204], [13.17, 1924], [13.29, 2014], [13.65, 2014], [16, 2340]],
-		speed: [[0, 7], [4.77, 7], [4.85, 0.6], [7.1, 0.6], [7.2, 0], [8.35, 0], [8.4, 7], [13.6, 7], [13.68, 0.6]],
-		cues: [...every('slash', 0.3, 2.1, 0.6), [2.4, 'dash'], [3.477, 'dash'], [3.9, 'slash'], ...every('slash', 4.95, 6.9, 0.65), [7.4, 'medium'], [7.5, 'wave'],
-			[8.5, 'long'], ...every('slash', 9, 10.2, 0.6), [10.6, 'dash'], [11.677, 'dash'], [12.2, 'slash'], [12.8, 'slash'], [13.8, 'wave'], [14.9, 'slash'], [15.5, 'slash']],
-	},
+	// The fog as it is now.
+	final: { ...HIGH, ...CALM, seconds: 20, set: { stick: 'long', sim: 32 } },
 	// As an action game frames it: behind and above, the hero low in the picture, the long stick.
+	// The picture's middle half holds the hero and what its stick reaches.
 	'final-side': {
-		seconds: 14, set: { stick: 'long' }, at: [4.5, 0], cam: { arm: 4.2, eye: 2.2 }, fov: 60,
-		go: [[0, 0], [14, 624]], speed: [[0, 3.5]],
-		follow: 3, pitch: [[0, -32]],
-		cues: every('slash', 0.3, 13.6, 0.6),
+		seconds: 20, set: { stick: 'long', sim: 32 }, at: [-5.5, 1.2], cam: { arm: 5.4, eye: 1.5 }, fov: 55,
+		...legs([1.8, 270, 3], [5.6, 270, 0], [7.2, 250, 3], [11.2, 250, 0], [11.7, 200, 0.6], [20, 200, 0]),
+		follow: 1.5, pitch: [[0, -44]],
+		cues: [[2.6, 'slash'], [8.2, 'slash'], [12.4, 'wave']],
 	},
 	// The same sim (16 m, 128 cells a side), drawn on the ground (T).
 	simview: {
-		...HIGH, seconds: 14, set: { simview: 1, stick: 'long' }, cam: { arm: 12.5, eye: 0.5 }, fov: 70, pitch: [[0, -62]],
-		go: [[0, 0], [14, 2340]], speed: [[0, 7]],
-		cues: [...every('slash', 0.4, 4, 0.6), [4.6, 'dash'], [5.677, 'dash'], [7, 'wave'], ...every('slash', 8.5, 11.5, 0.6), [12.3, 'wave']],
+		...HIGH, ...CALM, seconds: 20, set: { simview: 1, stick: 'long' }, cam: { arm: 12.5, eye: 0.5 }, fov: 70, pitch: [[0, -62]],
 	},
 };
 
@@ -104,7 +124,7 @@ function along(keys, t, eased) {
 }
 
 // A shot's frame onto the hero: the camera, the direction, the cues (`fresh` is the scene's to
-// do). Returns the keys held (Shift).
+// do: it gets the place and the heading). Returns the keys held (Shift).
 export function play(shot, hero, frame, fresh) {
 	const t = frame * FRAME;
 	if (shot.follow) {  // behind the hero, catching up with its turns
@@ -120,6 +140,6 @@ export function play(shot, hero, frame, fresh) {
 	const speed = along(shot.speed, t), run = speed > hero.walkSpeed;
 	hero.steer = rotY([0, 0, -speed / (run ? hero.runSpeed : hero.walkSpeed)], along(shot.go, t) * DEG);
 	for (const [at, what, where] of shot.cues ?? [])
-		if (Math.round(at / FRAME) === frame) what in STICKS ? hero.setStick(what) : what === 'fresh' ? fresh(where) : hero[what]();
+		if (Math.round(at / FRAME) === frame) what in STICKS ? hero.setStick(what) : what === 'fresh' ? fresh(where, along(shot.go, t) * DEG) : hero[what]();
 	return (code) => code === 'ShiftLeft' && run;
 }

@@ -64,12 +64,14 @@ node tests/record.mjs final --frames 48 --hash                          # a hash
 node tests/record.mjs v1 look.mov --size 960x540 --query "refill=0.05"  # a quick look, with a switch changed
 ```
 
-The takes are 12 to 16 s, the action from their first second. Two cameras: one that doesn't move,
-high over the clearing, three quarters down (`nothing`, `v1`, `fails`, `final`, `simview`: the hero
-runs laps around its target, in the 32 m sim so that its border stays out of the picture, except
-`simview`), and one that follows behind the hero (`still`, `final-side`) or beside it (`sheets-2`
-`-4` `-8` `-16`: one walk along the stones, four sheet counts). `fails` has a cut at 8 s: the fog
-starts again for its second half.
+The takes are 20 s and calm: the hero carries the long stick, walks at 2 to 3 m/s, stops, swings
+once and stands a few seconds while the fog answers; `shots.js` writes such a walk as `legs`
+(until, heading, m/s). Three cameras: one that doesn't move, high over the clearing, three
+quarters down (`nothing`, `v1`, `fails`, `final`, `simview`, in the 32 m sim so that its border
+stays out of the picture, except `simview`); one that follows the hero slowly, behind and above
+(`still`, `final-side`); and one that doesn't move, low, in front of two stones (`sheets-2` `-4`
+`-8` `-16`: one walk, four sheet counts). `fails` has a cut at 10 s: the fog starts again for its
+second half.
 
 What a take turns off also works by hand, with or without a shot:
 

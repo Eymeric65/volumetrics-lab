@@ -104,11 +104,12 @@ class FogScene {
 		Object.assign(hero, this.shot.cam);
 	}
 
-	// A cut in a shot: the fog starts again, still and full, the hero at [x, z].
-	_fresh([x, z]) {
+	// A cut in a shot: the fog starts again, still and full, the hero at [x, z], facing `yaw`.
+	_fresh([x, z], yaw) {
 		this.sim.resize(this.sim.cells);
 		this._bindSim();
 		this.hero.place([x, this.world.heightAt(x, z), z]);
+		this.hero.modelYaw = yaw;
 	}
 
 	// Shows `count` sheets, bottom first (the reveal: 16, 4, 1), with the opacity that keeps the
@@ -130,7 +131,7 @@ class FogScene {
 		const { input, testing } = this.app, hero = this.hero;
 		this.time += dt;
 		if (this.shot) {  // the shot's inputs, not the keyboard's
-			hero.update(dt, play(this.shot, hero, this.shot.frame++, (at) => this._fresh(at)));
+			hero.update(dt, play(this.shot, hero, this.shot.frame++, (at, yaw) => this._fresh(at, yaw)));
 			this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
 			this.follow();
 			return;
