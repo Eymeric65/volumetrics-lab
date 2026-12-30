@@ -8,6 +8,7 @@ import { perspective, viewMatrix, multiply, invert, length, lerp3 } from '../com
 import { World, SAMPLES, grid, edges } from './world.js';
 import { Hero } from './hero.js';
 import { FluidSim, MAX_SPLATS, FLOATS_PER_SPLAT, AREAS } from './sim.js';
+import { SHOTS, play } from './shots.js';
 
 const LAYER_STEPS = [16, 4, 1];
 const HELP = {
@@ -33,13 +34,18 @@ const BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha
 class FogScene {
 	layerCount = 16;
 	spacing = 0.25;  // m between the sheets' vertices: they snap to it so they don't swim
-	thickness = 0.7;  // opacity of all the sheets together, kept when some are hidden
+	thickness = 0.42;  // opacity of all the sheets together, kept when some are hidden (?thickness)
+	fogDepth = 0.45;  // m: ankle high (?depth)
+	drift = 0;  // m/s: ?drift makes the sheets slide their pattern, each at its own speed
 
 	constructor(app) {
 		this.app = app;
 		this.time = 0;
 		this.simView = false;
 		this.wire = false;
+		this.stir = true;  // ?stir=0: the hero moves, the fog doesn't react
+		const take = !app.testing && SHOTS[app.params.get('shot')];  // ?shot=<name>: a scripted take (shots.js)
+		if (take) this.shot = { ...take, name: app.params.get('shot'), frames: Math.ceil(take.seconds * 24000 / 1001), frame: 0 };
 		if (app.testing) {  // SwiftShader renders on the CPU: a small canvas
 			app.canvas.style.width = '640px';
 			app.canvas.style.height = '360px';
@@ -52,13 +58,13 @@ class FogScene {
 		this.hero = new Hero(this.world);
 		this.hero.place([0, this.world.heightAt(0, 3) + 0.2, 3]);
 		this.sim = new FluidSim(device);
-		if (this.app.params.get('sim') === '32') this.sim.cells = AREAS[1];  // ?sim=32 starts with the 32 m sim
+		if ((this.app.params.get('sim') ?? this.shot?.set?.sim) == 32) this.sim.cells = AREAS[1];  // ?sim=32 starts with the 32 m sim
 		await this.sim.init();
 		this.sim.setObstacles(this.world.trunks, this.world.stones);
-		this.showLayers(this.layerCount);
+		this._switches();
 		this.follow();
 
-		this.frame = new Uniforms(device, 16, 'frame');
+		this.frame = new Uniforms(device, 17, 'frame');
 		const heights = buffer(device, this.world.heights, GPUBufferUsage.STORAGE);
 		this.shared = [this.frame.buffer, heights, this.sim.state[0], sampler(device)];  // frame.wgsl
 		const [scene, fog] = await Promise.all([shader(device, 'scene.wgsl'), shader(device, 'fog.wgsl')]);
@@ -79,6 +85,40 @@ class FogScene {
 		this.bodyIndex = indexed(device, new Uint32Array(body.index));
 	}
 
+	// What the video turns off, from the URL or else from the shot: ?sheets=2|4|8|16, ?stir=0,
+	// ?refill=0&damping=1&vorticity=0 (the first version of the sim: nothing pushed back toward
+	// rest, no confinement), ?simview=1 (T), ?stick=tiny|medium|long, ?drift=0.3 (m/s: the sheets
+	// slide their pattern along), ?depth=1.2 (m: a deeper fog), ?thickness=0.7 (the opacity of all
+	// the sheets together: a thicker fog). The shot also places the hero
+	// and sets the camera's arm.
+	_switches() {
+		const { params } = this.app, set = this.shot?.set ?? {}, sim = this.sim, hero = this.hero;
+		const opt = (name, normal) => params.get(name) ?? set[name] ?? normal;
+		this.thickness = Number(opt('thickness', this.thickness));
+		this.showLayers(Number(opt('sheets', this.layerCount)));
+		this.stir = Number(opt('stir', 1)) !== 0;
+		sim.refill = Number(opt('refill', sim.refill));
+		sim.vorticity = Number(opt('vorticity', sim.vorticity));
+		sim.damping = Number(opt('damping', sim.damping));
+		this.simView = Number(opt('simview', 0)) !== 0;
+		this.fogDepth = Number(opt('depth', this.fogDepth));
+		this.drift = Number(opt('drift', this.drift));
+		hero.setStick(opt('stick', hero.stickName));
+		if (!this.shot) return;
+		const [x, z] = this.shot.at;
+		hero.place([x, this.world.heightAt(x, z), z]);
+		hero.modelYaw = this.shot.go[0][1] * Math.PI / 180;
+		Object.assign(hero, this.shot.cam);
+	}
+
+	// A cut in a shot: the fog starts again, still and full, the hero at [x, z], facing `yaw`.
+	_fresh([x, z], yaw) {
+		this.sim.resize(this.sim.cells);
+		this._bindSim();
+		this.hero.place([x, this.world.heightAt(x, z), z]);
+		this.hero.modelYaw = yaw;
+	}
+
 	// Shows `count` sheets, bottom first (the reveal: 16, 4, 1), with the opacity that keeps the
 	// same total thickness.
 	showLayers(count) {
@@ -97,6 +137,12 @@ class FogScene {
 	update(dt) {
 		const { input, testing } = this.app, hero = this.hero;
 		this.time += dt;
+		if (this.shot) {  // the shot's inputs, not the keyboard's
+			hero.update(dt, play(this.shot, hero, this.shot.frame++, (at, yaw) => this._fresh(at, yaw)));
+			this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
+			this.follow();
+			return;
+		}
 		for (const button of input.clicks) {  // the first click captures the mouse, as in Godot
 			if (!input.locked && !testing) input.lock();
 			else if (button === 0) hero.slash();
@@ -115,7 +161,7 @@ class FogScene {
 			this._bindSim();
 		}
 		hero.update(dt, (code) => input.key(code));
-		this.sim.step(dt, hero.pos, hero.splats, this.app.timer);
+		this.sim.step(dt, hero.pos, this.stir ? hero.splats : [], this.app.timer);
 		this.follow();
 	}
 
@@ -123,7 +169,7 @@ class FogScene {
 		const { device, canvas, timer } = this.app;
 		this._targets();
 		const cam = this.hero.camera();
-		const viewProj = multiply(perspective(70 * Math.PI / 180, canvas.width / canvas.height, NEAR, FAR), viewMatrix(cam.pos, cam.right, cam.up, cam.back));
+		const viewProj = multiply(perspective((this.shot?.fov ?? 70) * Math.PI / 180, canvas.width / canvas.height, NEAR, FAR), viewMatrix(cam.pos, cam.right, cam.up, cam.back));
 		const f = this.frame, corner = this.sim.origin();
 		f.data.set(viewProj, 0);
 		f.data.set(invert(viewProj), 16);
@@ -133,6 +179,7 @@ class FogScene {
 		f.set(11, [+this.simView, +this.wire, NEAR, FAR]);
 		f.set(12, [canvas.width, canvas.height, 1, this.shown]);
 		this.world.wisps.forEach((w, i) => f.set(13 + i, [...w, 0]));
+		f.set(16, [this.drift, this.fogDepth, 0, 0]);
 		f.upload();
 		device.queue.writeBuffer(this.body, 0, new Float32Array(this.hero.mesh().data));
 

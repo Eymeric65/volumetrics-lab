@@ -40,7 +40,7 @@ Pour les nuages, chaque froxel est échantillonné en un point jitteré et méla
 
 ![La scène du brouillard au sol](../assets/fog.webp)
 
-L'astuce la moins chère des trois, et peut-être ma préférée. Une clairière de nuit, un héros avec un bâton, et du brouillard à vos pieds. Il n'y a pas de volume : **16 feuilles plates** empilées au-dessus du sol, soulevées par la densité de brouillard d'une toute petite **simulation de fluide 2D** (les stable fluids de Stam, sur 128² cellules) qui suit le héros.
+L'astuce la moins chère des trois, et peut-être ma préférée. Une clairière de nuit, un héros avec un bâton, et du brouillard à vos pieds. Il n'y a pas de volume : **16 feuilles plates** empilées au-dessus du sol, soulevées par la densité de brouillard d'une toute petite **simulation de fluide 2D** (les stable fluids de Stam, sur 128² cellules) qui suit le héros. Le brouillard est fin et en nappes, le sol se voit au travers par endroits : c'est celui de la forêt du remake d'Ocarina of Time que j'ai cherché à refaire.
 
 Courez, faites un dash ou donnez un coup de bâton et le brouillard part en tourbillons. Les troncs et les pierres sont des murs dans la simu, donc un dash à côté d'une pierre fait contourner la pierre au brouillard. Appuyez sur **T** pour voir la texture de la simulation sur le sol et sur **L** pour passer de 16 feuilles à 1.
 

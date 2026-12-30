@@ -40,7 +40,7 @@ For the clouds, each froxel is sampled at a jittered point and blended with the 
 
 ![The ground fog scene](../assets/fog.webp)
 
-The cheapest trick of the three, and maybe my favourite. A night clearing, a hero with a stick, and fog at your feet. There is no volume: **16 flat sheets** stacked over the floor, lifted by the fog density of a tiny **2D fluid simulation** (Stam's stable fluids, on 128² cells) that follows the hero.
+The cheapest trick of the three, and maybe my favourite. A night clearing, a hero with a stick, and fog at your feet. There is no volume: **16 flat sheets** stacked over the floor, lifted by the fog density of a tiny **2D fluid simulation** (Stam's stable fluids, on 128² cells) that follows the hero. The fog is thin and patchy, with the ground showing through in places: it is the forest fog of the Ocarina of Time remake that I set out to redo.
 
 Run, dash or slash with the stick and the fog swirls away. Trunks and stones are walls in the sim, so a dash past a stone sends the fog around it. Press **T** to see the simulation texture on the ground and **L** to go from 16 sheets to 1.
 

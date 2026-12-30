@@ -9,6 +9,7 @@ struct Frame {
 	flags: vec4f,  // sim view (T), wireframe (K), near, far
 	screen: vec4f,  // width, height, exposure, sheets shown
 	wisps: array<vec4f, 3>,
+	take: vec4f,  // what a shot changes: the sheets' drift (m/s), the fog's depth (m)
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

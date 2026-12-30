@@ -31,8 +31,10 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
   the hero. Each vertex is lifted to its sheet's height times the fog density over the ground. The
   alpha is one noise pattern the sim carries along its flow, the same for every sheet, softened
   where a sheet meets the ground or a prop (the opaque pass's depth, read in the fog pass). Past
-  the sim's 16 m it blends into still fog. 16, 4 or 1 sheets: the opacity per sheet keeps the
-  same total thickness.
+  the sim's 16 m it blends into still fog. Where the pattern is low the fog is only a thin patch
+  the ground shows through (`PATCH_LOW`), as in the forest of the Ocarina of Time remake, and all
+  the sheets together are 0.42 opaque (`thickness`). 16, 4 or 1 sheets: the opacity per sheet
+  keeps the same total thickness.
 - **Wireframe**: WebGPU has no line polygon mode, so every mesh also has a line-list index buffer
   (its triangles' edges) and a line-list pipeline.
 
@@ -48,3 +50,47 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
 | H / Esc | hide the HUD, free the mouse |
 
 The first click captures the mouse (as in Godot); dragging with a button held also turns the camera.
+
+## Shots for the video
+
+`?shot=<name>` plays one of `shots.js`'s scripted takes: no HUD, no header, the hero driven by the
+take's inputs (heading, speed, dash, slash, wave attack, stick, camera) instead of the keyboard, in
+steps of one 23.976 fps frame (1001/24000 s) whatever the display does, so a take is the same frame
+for frame on every run. The page waits for `window.__shot.step()` (one frame, drawn offscreen at
+`?w` × `?h`, 3840 × 2160 by default; resolves when the GPU is done) and `read()` gives its pixels;
+`&play` plays it live on the canvas instead.
+
+```
+CHROME=/path/to/chrome node tests/record.mjs final ~/Movies/final.mov   # ProRes 422 HQ, 4K, 23.976 fps, on the real GPU
+node tests/record.mjs final --frames 48 --hash                          # a hash per frame: two runs give the same
+node tests/record.mjs v1 look.mov --size 960x540 --query "refill=0.05"  # a quick look, with a switch changed
+```
+
+The takes are 20 s and calm: the hero carries the long stick, walks at 2 to 3 m/s, stops, swings
+once and stands a few seconds while the fog answers; `shots.js` writes such a walk as `legs`
+(until, heading, m/s). Three cameras: one that doesn't move, high over the clearing, three
+quarters down (`nothing`, `v1`, `fails`, `final`, `simview`, in the 32 m sim so that its border
+stays out of the picture, except `simview`); one that follows the hero slowly, behind and above
+(`still`, `final-side`); and one that turns slowly and comes down from well over the fog to a
+man's height over it, the whole clearing in the picture (`sheets-2` `-4` `-8` `-16`: one move, four
+sheet counts, in a fog 1.2 m deep so that the sheets are far enough apart to be told: few sheets
+are flat panes with clear air between them, many are a mist). No take uses the wave attack. `still` and
+`nothing` give the fog a drift of 0.3 m/s: the demo's own fog stands still until it is stirred. `fails` has a cut at 10 s: the fog starts again for its
+second half.
+
+What a take turns off also works by hand, with or without a shot:
+
+| Query | |
+|---|---|
+| `sheets=2` (4, 8, 16) | that many sheets, the same total thickness |
+| `stir=0` | the sim gets no splats: the hero moves, the fog doesn't react |
+| `refill=0` | the density (and the pattern) isn't pushed back toward still fog (`sim.js`: 0.2 per second) |
+| `damping=1` | the air isn't slowed (0.8 of the velocity kept per second) |
+| `vorticity=0` | no confinement: the swirls the advection smears out aren't kept up (6) |
+| `simview=1`, `stick=long`, `sim=32` | T, the stick, and the 32 m sim (G), from the start |
+| `drift=0.3` | the sheets slide their pattern along at that many m/s, the top ones now ahead, now behind (0: the pattern only moves where the sim carries it) |
+| `depth=1.2` | the fog's depth in metres (0.45: ankle high) |
+| `thickness=0.7` | the opacity of all the sheets together (0.42) |
+
+The first version of the sim in the video is `refill=0&damping=1&vorticity=0`.
+
