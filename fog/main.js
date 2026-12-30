@@ -34,7 +34,7 @@ const BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha
 class FogScene {
 	layerCount = 16;
 	spacing = 0.25;  // m between the sheets' vertices: they snap to it so they don't swim
-	thickness = Number(new URLSearchParams(location.search).get('thickness') ?? 0.42);  // opacity of all the sheets together, kept when some are hidden (?thickness)
+	thickness = 0.42;  // opacity of all the sheets together, kept when some are hidden (?thickness)
 	fogDepth = 0.45;  // m: ankle high (?depth)
 	drift = 0;  // m/s: ?drift makes the sheets slide their pattern, each at its own speed
 
@@ -88,11 +88,13 @@ class FogScene {
 	// What the video turns off, from the URL or else from the shot: ?sheets=2|4|8|16, ?stir=0,
 	// ?refill=0&damping=1&vorticity=0 (the first version of the sim: nothing pushed back toward
 	// rest, no confinement), ?simview=1 (T), ?stick=tiny|medium|long, ?drift=0.3 (m/s: the sheets
-	// slide their pattern along), ?depth=1.2 (m: a deeper fog). The shot also places the hero
+	// slide their pattern along), ?depth=1.2 (m: a deeper fog), ?thickness=0.7 (the opacity of all
+	// the sheets together: a thicker fog). The shot also places the hero
 	// and sets the camera's arm.
 	_switches() {
 		const { params } = this.app, set = this.shot?.set ?? {}, sim = this.sim, hero = this.hero;
 		const opt = (name, normal) => params.get(name) ?? set[name] ?? normal;
+		this.thickness = Number(opt('thickness', this.thickness));
 		this.showLayers(Number(opt('sheets', this.layerCount)));
 		this.stir = Number(opt('stir', 1)) !== 0;
 		sim.refill = Number(opt('refill', sim.refill));

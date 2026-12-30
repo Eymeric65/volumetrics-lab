@@ -31,8 +31,10 @@ node tests/run.mjs fog out.png          # checks, headless (SwiftShader: the sim
   the hero. Each vertex is lifted to its sheet's height times the fog density over the ground. The
   alpha is one noise pattern the sim carries along its flow, the same for every sheet, softened
   where a sheet meets the ground or a prop (the opaque pass's depth, read in the fog pass). Past
-  the sim's 16 m it blends into still fog. 16, 4 or 1 sheets: the opacity per sheet keeps the
-  same total thickness.
+  the sim's 16 m it blends into still fog. Where the pattern is low the fog is only a thin patch
+  the ground shows through (`PATCH_LOW`), as in the forest of the Ocarina of Time remake, and all
+  the sheets together are 0.42 opaque (`thickness`). 16, 4 or 1 sheets: the opacity per sheet
+  keeps the same total thickness.
 - **Wireframe**: WebGPU has no line polygon mode, so every mesh also has a line-list index buffer
   (its triangles' edges) and a line-list pipeline.
 
@@ -69,10 +71,10 @@ once and stands a few seconds while the fog answers; `shots.js` writes such a wa
 (until, heading, m/s). Three cameras: one that doesn't move, high over the clearing, three
 quarters down (`nothing`, `v1`, `fails`, `final`, `simview`, in the 32 m sim so that its border
 stays out of the picture, except `simview`); one that follows the hero slowly, behind and above
-(`still`, `final-side`); and one that turns slowly and comes down into the fog, the hero a small
-figure between the far stones (`sheets-2` `-4` `-8` `-16`: one move, four sheet counts, in a fog
-1.2 m deep so that the camera has room: over it the counts look alike, level with its top and under
-it few sheets are flat panes with clear air between them and many are a mist). `still` and
+(`still`, `final-side`); and one that turns slowly and comes down from well over the fog to a
+man's height over it, the whole clearing in the picture (`sheets-2` `-4` `-8` `-16`: one move, four
+sheet counts, in a fog 1.2 m deep so that the sheets are far enough apart to be told: few sheets
+are flat panes with clear air between them, many are a mist). No take uses the wave attack. `still` and
 `nothing` give the fog a drift of 0.3 m/s: the demo's own fog stands still until it is stirred. `fails` has a cut at 10 s: the fog starts again for its
 second half.
 
@@ -88,6 +90,7 @@ What a take turns off also works by hand, with or without a shot:
 | `simview=1`, `stick=long`, `sim=32` | T, the stick, and the 32 m sim (G), from the start |
 | `drift=0.3` | the sheets slide their pattern along at that many m/s, the top ones now ahead, now behind (0: the pattern only moves where the sim carries it) |
 | `depth=1.2` | the fog's depth in metres (0.45: ankle high) |
+| `thickness=0.7` | the opacity of all the sheets together (0.42) |
 
 The first version of the sim in the video is `refill=0&damping=1&vorticity=0`.
 
