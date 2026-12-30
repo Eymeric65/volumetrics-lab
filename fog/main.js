@@ -34,7 +34,7 @@ const BLEND = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha
 class FogScene {
 	layerCount = 16;
 	spacing = 0.25;  // m between the sheets' vertices: they snap to it so they don't swim
-	thickness = 0.7;  // opacity of all the sheets together, kept when some are hidden
+	thickness = Number(new URLSearchParams(location.search).get('thickness') ?? 0.42);  // opacity of all the sheets together, kept when some are hidden (?thickness)
 	fogDepth = 0.45;  // m: ankle high (?depth)
 	drift = 0;  // m/s: ?drift makes the sheets slide their pattern, each at its own speed
 

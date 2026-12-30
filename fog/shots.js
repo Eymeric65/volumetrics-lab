@@ -51,20 +51,20 @@ const DRIFT = 0.3;
 const HIGH = { cam: { arm: 9, eye: 0.5 }, fov: 50, aim: [0, 0.4], yaw: [[0, 0]], pitch: [[0, -46]] };
 
 // The calm take of the finished fog (final, simview): a slow walk in from the left, a swing, a
-// swing from another side, a walk up the picture, a wave attack; the fog is left alone after each.
+// swing from another side, a walk up the picture, a last swing; the fog is left alone after each.
 const CALM = {
 	at: [-7.5, 1.2],
 	...legs([2.8, 270, 3], [6.6, 270, 0], [7.1, 150, 0.6], [10.4, 150, 0], [11.8, 45, 3], [20, 45, 0]),
-	cues: [[3.6, 'slash'], [7.6, 'slash'], [12.8, 'wave']],
+	cues: [[3.6, 'slash'], [7.6, 'slash'], [12.8, 'slash'], [16.2, 'slash']],
 };
 
-// The sheets' take, the same for 2, 4, 8 and 16: the hero is a small figure walking between the far
-// stones, and the camera, turning slowly, comes down into the fog in three steps: over it, level
-// with its top (6 to 8 s), just under it (11 to 15.5 s), then inside (18.5 s). Few sheets are flat panes with clear
-// air between them, many are a mist. The fog is 1.2 m deep here, not 0.45: room for the camera.
+// The sheets' take, the same for 2, 4, 8 and 16: the hero walks between the far stones and swings,
+// and the camera, turning slowly, comes down from well over the fog to a man's height over it: the
+// whole clearing stays in the picture. Few sheets are flat panes with clear air between them, many
+// are a mist. The fog is 1.2 m deep here, not 0.45: the sheets are far enough apart to be told.
 const sheets = (count) => ({
 	seconds: 20, set: { sheets: count, stir: 0, stick: 'long', sim: 32, depth: 1.2 }, at: [-4, -6.5], cam: { arm: 10, eye: 0.3 }, fov: 50,
-	aim: [0, -3], yaw: [[0, -20], [20, -8]], pitch: [[0, -16], [1.5, -16], [6, -6.3], [8, -6.3], [11, -4.6], [15.5, -4.6], [18.5, -2.6]],
+	aim: [0, -3], yaw: [[0, -20], [20, -8]], pitch: [[0, -34], [2, -34], [9, -26], [12, -26], [19, -20]],
 	...legs([2, 270, 0], [5.4, 270, 2.2], [9, 270, 0], [12.4, 90, 2.2], [16, 90, 0], [19, 270, 2.2], [20, 270, 0]),
 	cues: [[7, 'slash'], [14, 'slash']],
 });
@@ -110,7 +110,7 @@ export const SHOTS = {
 		seconds: 20, set: { stick: 'long', sim: 32 }, at: [-5.5, 1.2], cam: { arm: 5.4, eye: 1.5 }, fov: 55,
 		...legs([1.8, 270, 3], [5.6, 270, 0], [7.2, 250, 3], [11.2, 250, 0], [11.7, 200, 0.6], [20, 200, 0]),
 		follow: 1.5, pitch: [[0, -44]],
-		cues: [[2.6, 'slash'], [8.2, 'slash'], [12.4, 'wave']],
+		cues: [[2.6, 'slash'], [8.2, 'slash'], [12.4, 'slash'], [16, 'slash']],
 	},
 	// The same sim (16 m, 128 cells a side), drawn on the ground (T).
 	simview: {

@@ -12,6 +12,7 @@ const N = 193u;  // vertices per side: 48 m at 0.25 m
 const SPACING = 0.25;
 const DRIFT = vec2f(0.8, 0.6);  // the way the sheets drift, when a shot makes them (frame.take.x)
 const FOG_COLOR = vec3f(0.6, 0.68, 0.78);
+const PATCH_LOW = 0.12;  // the fog's height in its thin patches: the ground shows through them
 const SOFTNESS = 0.55;  // width of each sheet's threshold: wide hides the sheet edges
 const SOFT_EDGE = 0.15;  // m: fade where the sheet meets the ground or a prop
 const FADE_START = 16.0;
@@ -54,7 +55,7 @@ fn fs(v: Sheet) -> @location(0) vec4f {
 		let t = frame.cam.w;
 		n = sim(v.world.xz - DRIFT * frame.take.x * (t + 1.5 * (v.layer - 0.5) * sin(0.4 * t))).w;
 	}
-	let cover = s.z * mix(0.6, 1.4, n);  // the fog's local height, 0..~1.4
+	let cover = s.z * mix(PATCH_LOW, 1.5, smoothstep(0.25, 0.75, n));  // the fog's local height, 0..1.5: wisps and thin patches
 	var alpha = frame.fog.z * smoothstep(v.layer - SOFTNESS, v.layer + SOFTNESS * 0.5, cover);
 
 	let here = view_distance(v.pos.z);
