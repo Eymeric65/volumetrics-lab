@@ -36,7 +36,7 @@ export class SmokeGrid {
 			}
 		};
 		this.task = false;
-		this.pending = null;  // [seed, volume] asked while a fill was running
+		this.pending = null;  // [seed, volume, shape] asked while a fill was running
 	}
 
 	size() { return this.dims.map((d) => d * this.cell); }
@@ -95,25 +95,26 @@ export class SmokeGrid {
 	// --- Fill ----------------------------------------------------------------------------------
 
 	// Starts a fill on the worker; `onReady` fires when it is on the GPU. A request made while
-	// one runs replaces any earlier waiting one.
-	requestFill(seed, volume) {
+	// one runs replaces any earlier waiting one. `shape`: a key of fill_worker.js's SHAPES, or
+	// null for the round one.
+	requestFill(seed, volume, shape = null) {
 		if (this.task) {
-			this.pending = [seed, volume];
+			this.pending = [seed, volume, shape];
 			return;
 		}
 		this.task = true;
-		const job = this.job(seed, volume, this.solid.slice());
+		const job = this.job(seed, volume, shape, this.solid.slice());
 		this.worker.postMessage(job, [job.solid.buffer]);
 	}
 
 	// The same, blocking.
-	fillNow(seed, volume) {
-		this.apply(fill(this.job(seed, volume, this.solid)));
+	fillNow(seed, volume, shape = null) {
+		this.apply(fill(this.job(seed, volume, shape, this.solid)));
 		return this.filled.length;
 	}
 
-	job(seed, volume, solid) {
-		return { seed, volume, solid, dims: this.dims, origin: this.origin, cell: this.cell, edgeRange: this.edgeRange };
+	job(seed, volume, shape, solid) {
+		return { seed, volume, shape, solid, dims: this.dims, origin: this.origin, cell: this.cell, edgeRange: this.edgeRange };
 	}
 
 	apply(r) {

@@ -12,9 +12,9 @@ export async function runTests(scene) {
 			await device.queue.onSubmittedWorkDone();
 		}
 	};
-	const fill = (label, seed, m3) => {
+	const fill = (label, seed, m3, shape = null) => {
 		const t = performance.now();
-		grid.fillNow(seed, m3);
+		grid.fillNow(seed, m3, shape);
 		console.log(`${label}: ${grid.filled.length} cells = ${grid.usedM3().toFixed(2)} m3, max arrival ${grid.maxArrival.toFixed(2)} m, sealed ${grid.sealed}, ${(performance.now() - t).toFixed(0)} ms`);
 	};
 	const centers = () => [...grid.filled].map((i) => grid.cellCenter(grid.coords(i)));
@@ -92,6 +92,39 @@ export async function runTests(scene) {
 		test.check(bloom.length === 27000 - 1033 && early === 0, 'bunker: no leak, all the rest came out of the tunnel');
 		test.check(east > 15000, 'bunker: most of it blooms in front of the exit');
 
+		// Shaped smokes: the budget goes to the cells the shape reaches first, standing on the floor.
+		fill('cube in the yard, 27 m3', yard, 27, 'cube');
+		test.check(grid.filled.length === 27000 && !grid.sealed && extent().every((v) => Math.abs(v - 3) < 1e-6), 'cube: 27 m³ is exactly a 3 m cube');
+		fill('cube in the room, 60 m3', roomCenter, 60, 'cube');
+		test.check(grid.filled.length === 27000 && grid.sealed && outside(room) === 0, 'cube: sealed in the room, as the round smoke is');
+		fill('cone in the yard, 27 m3', yard, 27, 'cone');
+		const coneSize = Math.cbrt(27 * 12 / Math.PI);
+		const slab = (lo, hi) => centers().filter((p) => p[1] > lo && p[1] < hi);
+		console.log(`  extent ${extent().map((v) => v.toFixed(2))}, base and height ${coneSize.toFixed(2)} m`);
+		test.check(grid.filled.length === 27000 && !grid.sealed, 'cone: spends its 27 m³');
+		test.check(extent().every((v) => Math.abs(v - coneSize) < 0.25), 'cone: as wide as it is tall');
+		test.check(slab(coneSize - 0.3, 99).length < 30 && slab(0, 0.1).length > 1500, 'cone: a wide base, a point at the top');
+		fill('heart in the yard, 27 m3', yard, 27, 'heart');
+		const top = (x0, x1) => Math.max(...centers().filter((p) => p[0] - yard[0] > x0 && p[0] - yard[0] < x1).map((p) => p[1]));
+		console.log(`  extent ${extent().map((v) => v.toFixed(2))}, top ${top(-0.1, 0.1).toFixed(2)} m at the notch, ${top(-1.2, -0.8).toFixed(2)} and ${top(0.8, 1.2).toFixed(2)} m on the lobes, ${slab(0, 0.3).length} cells in the tip`);
+		test.check(grid.filled.length === 27000 && !grid.sealed, 'heart: spends its 27 m³');
+		test.check(top(-1.2, -0.8) > top(-0.1, 0.1) + 0.3 && top(0.8, 1.2) > top(-0.1, 0.1) + 0.3, 'heart: two lobes over a notch');
+		test.check(slab(0, 0.3).length < 60 && grid.arrival[grid.filled[0]] < 2 * grid.cell, 'heart: it stands on its tip and grows from it');
+		fill('heart in the yard, 1 m3', yard, 1, 'heart');
+		test.check(grid.filled.length === 1000, 'heart: a 1 m³ one still fills');
+		// A shape the map is in the way of still spends its budget: out of the bunker, through the tunnel.
+		for (const shape of ['cube', 'cone', 'heart']) {
+			fill(`${shape} in the bunker, 27 m3`, PRESETS.Digit5, 27, shape);
+			const cs = centers();
+			const chamber = cs.filter((p) => p[0] > -6.5 && p[0] < -5.5 && p[2] > -3 && p[2] < -2 && p[1] < 1).length;
+			const tunnel = cs.filter((p) => p[0] > -6 && p[0] < -4 && p[2] > -2 && p[2] < -0.6 && p[1] < 0.1).length;
+			const east = cs.filter((p) => p[0] > -4).length;
+			console.log(`  chamber ${chamber}, tunnel ${tunnel}, ${cs.length - chamber - tunnel} cells beyond (${east} east of the block), extent ${extent().map((v) => v.toFixed(2))}`);
+			test.check(grid.filled.length === 27000 && !grid.sealed, `${shape} in the bunker: spends the whole budget`);
+			test.check(chamber === 1000 && tunnel === 33, `${shape} in the bunker: fills the chamber and the tunnel`);
+			test.check(east > 15000, `${shape} in the bunker: it forms again in front of the exit, not round the chamber`);
+		}
+
 		// --- test_smoke_scene.gd: every preset, the worker, a shot, an HE, the door, the voxel views.
 		for (const p of Object.values(PRESETS)) {
 			grid.fillNow(p, scene.volumeM3);
@@ -167,9 +200,23 @@ export async function runTests(scene) {
 		volume.setScale(2);
 		volume.tight = true;
 		await frames(4);
-		// TEMP view of the bunker
+		// TEMP view of the bunker (?shape=heart: that shape in the yard instead, &bunker: in the bunker)
 		volume.holes = [];
 		scene.volumeM3 = 27;
+		const shape = new URLSearchParams(location.search).get('shape');
+		if (shape) {
+			scene.shape = shape;
+			const bunker = new URLSearchParams(location.search).has('bunker');
+			scene.throwAt(bunker ? PRESETS.Digit5 : PRESETS.Digit2);
+			for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
+			volume.age = volume.growTime;
+			player.pos = bunker ? [3.5, 2.5, -1.2] : [-3, 2.2, 12];
+			player.lookAt(bunker ? [-4, 1.5, -1.2] : [-3, 2.2, 5.2]);
+			await frames(8);
+			scene.hud();
+			test.done();
+			return;
+		}
 		scene.throwAt(PRESETS.Digit5);
 		for (let i = 0; grid.busy() && i < 600; i++) await frames(1);
 		volume.age = volume.growTime * (Number(new URLSearchParams(location.search).get('grow') ?? 1));
