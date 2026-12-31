@@ -9,6 +9,7 @@
 //
 // A page draws a frame when asked (window.capture.frame(i)) and posts its pixels back here. A
 // split screen is two pages with the same camera, each one half of the frame.
+import { CHROME } from './chrome.mjs';
 import { createServer } from 'node:http';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -81,9 +82,11 @@ const server = createServer(async (req, res) => {
 const port = server.address().port;
 
 const profile = await mkdtemp(join(tmpdir(), 'vl-capture-'));
-const chrome = spawn('google-chrome', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+const mac = process.platform === 'darwin';
+const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
 	'--enable-unsafe-webgpu', ...(flag('swiftshader') ? ['--use-webgpu-adapter=swiftshader']
-		: ['--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist']),  // the real GPU, headless (Linux)
+		: mac ? ['--use-angle=metal', '--ignore-gpu-blocklist']  // the real GPU, headless: Metal on a Mac, Vulkan on Linux
+		: ['--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist']),
 	'--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const wsUrl = await new Promise((ok, fail) => {
 	let err = '';
